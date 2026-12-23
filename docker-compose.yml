@@ -1,0 +1,36 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: deploypilot-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: deploypilot
+      POSTGRES_USER: deploypilot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-deploypilot_dev_password}
+    ports:
+      - "5432:5432"
+    volumes:
+      - deploypilot_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U deploypilot -d deploypilot"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  control-plane:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: deploypilot-control-plane
+    restart: unless-stopped
+    environment:
+      PORT: "8080"
+      DATABASE_URL: postgres://deploypilot:${POSTGRES_PASSWORD:-deploypilot_dev_password}@postgres:5432/deploypilot?sslmode=disable
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  deploypilot_postgres_data:
