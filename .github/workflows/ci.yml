@@ -1,24 +1,48 @@
 name: CI
-
 on:
   push:
-    branches: [main]
   pull_request:
-    branches: [main]
-
+permissions:
+  contents: read
 jobs:
   backend:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: deploypilot_test
+          POSTGRES_USER: deploypilot
+          POSTGRES_PASSWORD: deploypilot_test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U deploypilot -d deploypilot_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://deploypilot:deploypilot_test_password@localhost:5432/deploypilot_test?sslmode=disable
+      ADMIN_API_KEY: ci-admin-secret
+      AGENT_REGISTRATION_SECRET: ci-agent-secret
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
           cache: true
-      - run: go test ./...
-      - run: go vet ./...
-      - run: go build ./cmd/control-plane
-
+      - name: Format check
+        run: test -z "$(gofmt -l cmd internal)"
+      - name: Unit and migration tests
+        run: go test -race ./...
+      - name: Static analysis
+        run: go vet ./...
+      - name: Build binaries
+        run: |
+          go build -trimpath ./cmd/control-plane
+          go build -trimpath ./cmd/agent
+      - name: Build Control Plane image
+        run: docker build --pull -t deploypilot/control-plane:ci .
   dashboard:
     runs-on: ubuntu-latest
     defaults:
@@ -31,5 +55,5 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: apps/dashboard/package-lock.json
-      - run: npm install
+      - run: npm ci
       - run: npm run build
