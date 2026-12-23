@@ -135,7 +135,7 @@ func (c *Client) Deploy(ctx context.Context, taskID string, p DeploymentTask, gi
   }
   return nil, fmt.Errorf("health check failed; previous container restarted: %w", err)
  }
- public := publicURL(c.cfg.PublicHost, port)
+ public := publicURL(c.cfg.PublicBaseURL, c.cfg.PublicHost, port)
  c.event(taskCtx, taskID, "deploying", "info", "Health check passed; application is available at " + public)
  return map[string]any{"image_ref": p.ImageRef, "container_name": name, "public_url": public}, nil
 }
@@ -176,7 +176,7 @@ func (c *Client) Rollback(ctx context.Context, taskID string, p RollbackTask) (m
   }
   return nil, err
  }
- public := publicURL(c.cfg.PublicHost, port)
+ public := publicURL(c.cfg.PublicBaseURL, c.cfg.PublicHost, port)
  c.event(ctx, taskID, "rolling_back", "info", "Previous container passed health check")
  return map[string]any{"image_ref": p.TargetImageRef, "container_name": p.TargetContainerName, "public_url": public}, nil
 }
@@ -210,10 +210,6 @@ func runWithEnv(ctx context.Context, dir string, extraEnv []string, name string,
  return out, err
 }
 
-// GitHub installation tokens can be either the legacy opaque format or the
-// newer stateless JWT format (about 520 characters, with dots). Treat them
-// as opaque credentials: validate only the documented prefix, a safe
-// credential alphabet, and a generous upper bound for HTTP/header handling.
 func validGitHubToken(token string) bool {
  if len(token) < 40 || len(token) > 8192 || !strings.HasPrefix(token, "ghs_") {
   return false
@@ -238,14 +234,11 @@ func projectContainers(ctx context.Context, id string) ([]string, error) {
 }
 func stop(ctx context.Context, ids []string) error { for _, id := range ids { if out, err := run(ctx, "", "docker", "stop", "--time", "10", id); err != nil { return cmdErr("docker stop", out, err) } }; return nil }
 func start(ctx context.Context, ids []string) error { for _, id := range ids { if out, err := run(ctx, "", "docker", "start", id); err != nil { return cmdErr("docker start", out, err) } }; return nil }
-// Cleanup uses an independent bounded context so a canceled or expired deployment
-// task cannot prevent recovery of the previously running containers.
 func restartContainers(ids []string) error {
  ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
  defer cancel()
  return start(ctx, ids)
 }
-
 func restore(name string, old []string) error {
  ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
  defer cancel()
@@ -258,7 +251,6 @@ func restore(name string, old []string) error {
  }
  return cleanupErr
 }
-
 func recoverRollback(target string, current []string) error {
  ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
  defer cancel()
@@ -285,7 +277,10 @@ func health(ctx context.Context, port int, path string, timeout time.Duration) e
  if last == nil { last = fmt.Errorf("health check timed out") }
  return last
 }
-func publicURL(host string, port int) string {
+func publicURL(baseURL, host string, port int) string {
+ if baseURL != "" {
+  return strings.TrimRight(baseURL, "/")
+ }
  ip := net.ParseIP(strings.Trim(host, "[]"))
  if ip != nil && strings.Contains(host, ":") { return "http://[" + ip.String() + "]:" + strconv.Itoa(port) }
  return "http://" + net.JoinHostPort(host, strconv.Itoa(port))
