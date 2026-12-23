@@ -35,6 +35,9 @@ type Project = {
   name: string
   repository_url: string
   default_branch: string
+  container_port: number
+  host_port: number
+  health_check_path: string
   created_at: string
 }
 
@@ -70,6 +73,22 @@ type AgentRegistration = {
   hostname?: string
   token: string
   created_at: string
+}
+
+type GitHubInstallation = {
+  id: number
+  target_type: string
+  repository_selection: string
+  account: { login: string; type: string }
+}
+
+type GitHubRepository = {
+  id: number
+  name: string
+  full_name: string
+  private: boolean
+  html_url: string
+  default_branch: string
 }
 
 type DeploymentLog = {
@@ -159,7 +178,25 @@ export default function App() {
   const [name, setName] = useState('')
   const [repo, setRepo] = useState('')
   const [branch, setBranch] = useState('main')
+  const [containerPort, setContainerPort] = useState('3000')
+  const [hostPort, setHostPort] = useState('0')
+  const [healthCheckPath, setHealthCheckPath] = useState('/')
   const [creating, setCreating] = useState(false)
+  const [editingProject, setEditingProject] = useState<Project | null>(null)
+  const [editContainerPort, setEditContainerPort] = useState('3000')
+  const [editHostPort, setEditHostPort] = useState('0')
+  const [editHealthCheckPath, setEditHealthCheckPath] = useState('/')
+  const [savingProjectSettings, setSavingProjectSettings] = useState(false)
+
+  const [showGitHubImport, setShowGitHubImport] = useState(false)
+  const [githubInstallations, setGitHubInstallations] = useState<GitHubInstallation[]>([])
+  const [selectedInstallationId, setSelectedInstallationId] = useState('')
+  const [githubRepositories, setGitHubRepositories] = useState<GitHubRepository[]>([])
+  const [selectedGitHubRepository, setSelectedGitHubRepository] = useState('')
+  const [importBranch, setImportBranch] = useState('main')
+  const [loadingInstallations, setLoadingInstallations] = useState(false)
+  const [loadingGitHubRepositories, setLoadingGitHubRepositories] = useState(false)
+  const [importingGitHubProject, setImportingGitHubProject] = useState(false)
 
   const [showDeployment, setShowDeployment] = useState(false)
   const [selectedProjectId, setSelectedProjectId] = useState('')
@@ -234,6 +271,13 @@ export default function App() {
   useEffect(() => {
     if (adminKey) void refresh()
     else setLoading(false)
+  }, [])
+
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      if (window.sessionStorage.getItem('deploypilot.adminKey')) void refresh()
+    }, 10000)
+    return () => window.clearInterval(interval)
   }, [])
 
   const healthy = deployments.filter(d => d.status === 'healthy').length
@@ -364,18 +408,142 @@ export default function App() {
           name,
           repository_url: repo,
           default_branch: branch,
+          container_port: Number(containerPort),
+          host_port: Number(hostPort),
+          health_check_path: healthCheckPath.trim(),
         }),
       })
 
       setName('')
       setRepo('')
       setBranch('main')
+      setContainerPort('3000')
+      setHostPort('0')
+      setHealthCheckPath('/')
       setShowCreate(false)
       await refresh()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not create project')
     } finally {
       setCreating(false)
+    }
+  }
+
+  function openProjectSettings(project: Project) {
+    setEditingProject(project)
+    setEditContainerPort(String(project.container_port))
+    setEditHostPort(String(project.host_port))
+    setEditHealthCheckPath(project.health_check_path)
+    setError('')
+  }
+
+  async function saveProjectSettings(event: React.FormEvent) {
+    event.preventDefault()
+    if (!editingProject) return
+
+    setSavingProjectSettings(true)
+    setError('')
+    try {
+      await request(`/api/v1/projects/${editingProject.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          container_port: Number(editContainerPort),
+          host_port: Number(editHostPort),
+          health_check_path: editHealthCheckPath.trim(),
+        }),
+      })
+      setEditingProject(null)
+      await refresh()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not update project settings')
+    } finally {
+      setSavingProjectSettings(false)
+    }
+  }
+
+  async function loadGitHubInstallations() {
+    setLoadingInstallations(true)
+    setError('')
+    try {
+      const response = await request<{ installations: GitHubInstallation[] }>('/api/v1/github/installations')
+      const items = response.installations || []
+      setGitHubInstallations(items)
+      if (items.length && !items.some(item => String(item.id) === selectedInstallationId)) {
+        setSelectedInstallationId(String(items[0].id))
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not load GitHub App installations')
+    } finally {
+      setLoadingInstallations(false)
+    }
+  }
+
+  async function openGitHubImport() {
+    setShowGitHubImport(true)
+    setGitHubRepositories([])
+    setSelectedGitHubRepository('')
+    await loadGitHubInstallations()
+  }
+
+  useEffect(() => {
+    if (!showGitHubImport || !selectedInstallationId) {
+      setGitHubRepositories([])
+      setSelectedGitHubRepository('')
+      return
+    }
+
+    let current = true
+    setLoadingGitHubRepositories(true)
+    setError('')
+    request<{ repositories: GitHubRepository[] }>(`/api/v1/github/installations/${selectedInstallationId}/repositories`)
+      .then(response => {
+        if (!current) return
+        const items = response.repositories || []
+        setGitHubRepositories(items)
+        setSelectedGitHubRepository(items[0]?.full_name || '')
+        setImportBranch(items[0]?.default_branch || 'main')
+      })
+      .catch(e => {
+        if (current) setError(e instanceof Error ? e.message : 'Could not load GitHub repositories')
+      })
+      .finally(() => {
+        if (current) setLoadingGitHubRepositories(false)
+      })
+
+    return () => { current = false }
+  }, [showGitHubImport, selectedInstallationId])
+
+  async function importGitHubProject(event: React.FormEvent) {
+    event.preventDefault()
+    if (!selectedInstallationId || !selectedGitHubRepository) {
+      setError('Choose a GitHub installation and repository first.')
+      return
+    }
+
+    setImportingGitHubProject(true)
+    setError('')
+    try {
+      await request('/api/v1/github/projects', {
+        method: 'POST',
+        body: JSON.stringify({
+          installation_id: Number(selectedInstallationId),
+          repository_full_name: selectedGitHubRepository,
+          default_branch: importBranch.trim(),
+          container_port: Number(containerPort),
+          host_port: Number(hostPort),
+          health_check_path: healthCheckPath.trim(),
+        }),
+      })
+      setShowGitHubImport(false)
+      setContainerPort('3000')
+      setHostPort('0')
+      setHealthCheckPath('/')
+      await refresh()
+      setActive('Projects')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not import GitHub repository')
+    } finally {
+      setImportingGitHubProject(false)
     }
   }
 
@@ -519,7 +687,7 @@ export default function App() {
           </div>
 
           <div className="top-actions">
-            <span className="env"><i /> LOCAL ENVIRONMENT</span>
+            <span className="env"><i /> API · {new URL(API).host}</span>
 
             <button
               className={`icon-btn ${refreshing ? 'is-refreshing' : ''}`}
@@ -829,7 +997,15 @@ export default function App() {
                   <h2>All projects</h2>
                   <p>Repositories connected to this workspace</p>
                 </div>
-                <span className="subtle-count">{projects.length} total</span>
+                <div className="panel-actions">
+                  <span className="subtle-count">{projects.length} total</span>
+                  <button className="secondary" onClick={() => void openGitHubImport()}>
+                    <Github size={14} /> Import from GitHub
+                  </button>
+                  <button className="primary" onClick={() => setShowCreate(true)}>
+                    <Plus size={14} /> Add project
+                  </button>
+                </div>
               </div>
 
               <div className="table-toolbar">
@@ -849,6 +1025,7 @@ export default function App() {
               <ProjectTable
                 projects={filteredProjects}
                 onDelete={deleteProject}
+                onEdit={openProjectSettings}
                 loading={loading}
               />
             </section>
@@ -971,6 +1148,7 @@ export default function App() {
                   <ProjectTable
                     projects={projects.slice(0, 5)}
                     onDelete={deleteProject}
+                    onEdit={openProjectSettings}
                     loading={loading}
                   />
                 </section>
@@ -1106,9 +1284,45 @@ export default function App() {
               />
             </label>
 
+            <div className="form-grid">
+              <label>
+                Container port
+                <input
+                  type="number"
+                  min={1}
+                  max={65535}
+                  value={containerPort}
+                  onChange={e => setContainerPort(e.target.value)}
+                  required
+                />
+              </label>
+              <label>
+                Host port (0 = automatic)
+                <input
+                  type="number"
+                  min={0}
+                  max={65535}
+                  value={hostPort}
+                  onChange={e => setHostPort(e.target.value)}
+                  required
+                />
+              </label>
+            </div>
+
+            <label>
+              Health check path
+              <input
+                value={healthCheckPath}
+                onChange={e => setHealthCheckPath(e.target.value)}
+                placeholder="/health"
+                maxLength={255}
+                required
+              />
+            </label>
+
             <div className="modal-note">
-              <Github size={15} />
-              v0.2 supports public HTTPS GitHub repositories. A connected agent with Git and Docker must be online before deployment.
+              <ShieldCheck size={15} />
+              DeployPilot builds the repository's root Dockerfile, maps the selected container port, and requires this path to return HTTP 2xx before marking a deployment healthy.
             </div>
 
             <div className="modal-actions">
@@ -1121,6 +1335,219 @@ export default function App() {
               </button>
               <button className="primary" disabled={creating}>
                 {creating ? 'Creating…' : 'Create project'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {showGitHubImport && (
+        <div
+          className="modal-backdrop"
+          onMouseDown={e => {
+            if (e.target === e.currentTarget && !importingGitHubProject) setShowGitHubImport(false)
+          }}
+        >
+          <form className="modal" onSubmit={importGitHubProject}>
+            <div className="modal-head">
+              <div>
+                <div className="eyebrow">GITHUB INTEGRATION</div>
+                <h2>Import repository</h2>
+                <p className="modal-subtitle">Choose a repository available to your DeployPilot GitHub App.</p>
+              </div>
+              <button
+                type="button"
+                className="icon-btn"
+                disabled={importingGitHubProject}
+                onClick={() => setShowGitHubImport(false)}
+              >
+                <X size={17} />
+              </button>
+            </div>
+
+            <div className="modal-note">
+              <Github size={15} />
+              Install the DeployPilot GitHub App on the account or repositories you want to import. Repository access is limited to the App installation permissions.
+            </div>
+
+            <div className="github-import-actions">
+              <a
+                className="secondary"
+                href="https://github.com/apps/deploypilotv22/installations/new"
+                target="_blank"
+                rel="noreferrer"
+              >
+                <ExternalLink size={14} /> Install / manage GitHub App
+              </a>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => void loadGitHubInstallations()}
+                disabled={loadingInstallations}
+              >
+                <RefreshCw size={14} className={loadingInstallations ? 'loading-icon' : ''} />
+                Refresh installations
+              </button>
+            </div>
+
+            <label>
+              GitHub App installation
+              <select
+                value={selectedInstallationId}
+                onChange={e => setSelectedInstallationId(e.target.value)}
+                disabled={loadingInstallations || githubInstallations.length === 0}
+              >
+                <option value="">Select installation</option>
+                {githubInstallations.map(item => (
+                  <option key={item.id} value={String(item.id)}>
+                    {item.account.login} · {item.account.type} · {item.repository_selection}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label>
+              Repository
+              <select
+                value={selectedGitHubRepository}
+                onChange={e => {
+                  setSelectedGitHubRepository(e.target.value)
+                  const selected = githubRepositories.find(item => item.full_name === e.target.value)
+                  setImportBranch(selected?.default_branch || 'main')
+                }}
+                disabled={loadingGitHubRepositories || githubRepositories.length === 0}
+              >
+                <option value="">
+                  {loadingGitHubRepositories ? 'Loading repositories…' : 'Select repository'}
+                </option>
+                {githubRepositories.map(item => (
+                  <option key={item.id} value={item.full_name}>
+                    {item.full_name}{item.private ? ' · private' : ' · public'}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label>
+              Default branch
+              <input
+                value={importBranch}
+                onChange={e => setImportBranch(e.target.value)}
+                maxLength={120}
+                required
+              />
+            </label>
+
+            <div className="form-grid">
+              <label>
+                Container port
+                <input type="number" min={1} max={65535} value={containerPort} onChange={e => setContainerPort(e.target.value)} required />
+              </label>
+              <label>
+                Host port (0 = automatic)
+                <input type="number" min={0} max={65535} value={hostPort} onChange={e => setHostPort(e.target.value)} required />
+              </label>
+            </div>
+
+            <label>
+              Health check path
+              <input value={healthCheckPath} onChange={e => setHealthCheckPath(e.target.value)} maxLength={255} required />
+            </label>
+
+            {githubInstallations.length === 0 && !loadingInstallations && (
+              <div className="inline-warning">
+                No installation found. Install the GitHub App above, then refresh installations.
+              </div>
+            )}
+
+            <div className="modal-actions">
+              <button type="button" className="secondary" disabled={importingGitHubProject} onClick={() => setShowGitHubImport(false)}>
+                Cancel
+              </button>
+              <button className="primary" disabled={importingGitHubProject || !selectedInstallationId || !selectedGitHubRepository}>
+                {importingGitHubProject ? 'Importing…' : 'Import repository'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {editingProject && (
+        <div
+          className="modal-backdrop"
+          onMouseDown={e => {
+            if (e.target === e.currentTarget && !savingProjectSettings) setEditingProject(null)
+          }}
+        >
+          <form className="modal" onSubmit={saveProjectSettings}>
+            <div className="modal-head">
+              <div>
+                <div className="eyebrow">PROJECT CONFIGURATION</div>
+                <h2>Runtime settings</h2>
+                <p className="modal-subtitle">{editingProject.name}</p>
+              </div>
+              <button
+                type="button"
+                className="icon-btn"
+                disabled={savingProjectSettings}
+                onClick={() => setEditingProject(null)}
+              >
+                <X size={17} />
+              </button>
+            </div>
+
+            <div className="form-grid">
+              <label>
+                Container port
+                <input
+                  type="number"
+                  min={1}
+                  max={65535}
+                  value={editContainerPort}
+                  onChange={e => setEditContainerPort(e.target.value)}
+                  required
+                />
+              </label>
+              <label>
+                Host port (0 = automatic)
+                <input
+                  type="number"
+                  min={0}
+                  max={65535}
+                  value={editHostPort}
+                  onChange={e => setEditHostPort(e.target.value)}
+                  required
+                />
+              </label>
+            </div>
+
+            <label>
+              Health check path
+              <input
+                value={editHealthCheckPath}
+                onChange={e => setEditHealthCheckPath(e.target.value)}
+                placeholder="/health"
+                maxLength={255}
+                required
+              />
+            </label>
+
+            <div className="modal-note">
+              <ShieldCheck size={15} />
+              These settings are used for future deployments. A running container is not changed until you deploy again.
+            </div>
+
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="secondary"
+                disabled={savingProjectSettings}
+                onClick={() => setEditingProject(null)}
+              >
+                Cancel
+              </button>
+              <button className="primary" disabled={savingProjectSettings}>
+                {savingProjectSettings ? 'Saving…' : 'Save settings'}
               </button>
             </div>
           </form>
@@ -1523,10 +1950,12 @@ function HealthRow({
 function ProjectTable({
   projects,
   onDelete,
+  onEdit,
   loading,
 }: {
   projects: Project[]
   onDelete: (p: Project) => void
+  onEdit: (p: Project) => void
   loading: boolean
 }) {
   if (loading) {
@@ -1565,6 +1994,9 @@ function ProjectTable({
                     <a href={project.repository_url} target="_blank" rel="noreferrer">
                       {project.repository_url.replace('https://github.com/', '')}
                     </a>
+                    <small className="project-runtime">
+                      Container {project.container_port} · Host {project.host_port === 0 ? 'Auto' : project.host_port} · Health {project.health_check_path}
+                    </small>
                   </div>
                 </div>
               </td>
@@ -1573,13 +2005,24 @@ function ProjectTable({
               </td>
               <td className="muted-cell">{new Date(project.created_at).toLocaleDateString()}</td>
               <td>
-                <button
-                  className="row-action"
-                  title="Delete project"
-                  onClick={() => onDelete(project)}
-                >
-                  <Trash2 size={15} />
-                </button>
+                <div className="row-actions">
+                  <button
+                    className="row-action"
+                    title="Project runtime settings"
+                    aria-label={`Edit runtime settings for ${project.name}`}
+                    onClick={() => onEdit(project)}
+                  >
+                    <Settings2 size={15} />
+                  </button>
+                  <button
+                    className="row-action"
+                    title="Delete project"
+                    aria-label={`Delete ${project.name}`}
+                    onClick={() => onDelete(project)}
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </div>
               </td>
             </tr>
           ))}

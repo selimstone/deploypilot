@@ -2,7 +2,7 @@
 
 **A self-hosted deployment control plane with a Go VPS agent and Docker-based deployment runner.**
 
-DeployPilot v0.2 extends the original project/deployment dashboard with authenticated API access, one-time agent registration, outbound task polling, Docker image builds, health checks, deployment logs and rollback to a previously healthy container.
+DeployPilot v0.2 is a self-hosted deployment control plane with a Go VPS Agent, Docker-based builds, project-specific runtime settings, health checks, deployment logs and rollback. The optional GitHub App integration imports repositories and grants short-lived access tokens for private-repository checkouts.
 
 ## What v0.2 includes
 
@@ -11,10 +11,11 @@ DeployPilot v0.2 extends the original project/deployment dashboard with authenti
 - VPS agents registered using a one-time token. Only the SHA-256 hash is stored; tokens can be revoked.
 - Outbound agent polling with database-backed 60-second leases and retry limits.
 - Public HTTPS GitHub repository checkout at an exact commit SHA.
+- Optional GitHub App integration: list installations and repositories, import private repositories, and mint short-lived installation tokens only for active deployment tasks.
 - Docker image build from a repository-root `Dockerfile`.
 - Container deployment with HTTP health checks.
 - Deployment status, basic operational logs, public URL and previous-container rollback.
-- Dashboard settings for session-only API credentials, agent registration/revocation and deployment logs.
+- Dashboard settings for session-only API credentials, agent registration/revocation, deployment logs, project port/health configuration and GitHub App repository import.
 
 ## Important security and scope notes
 
@@ -31,6 +32,9 @@ React + TypeScript Dashboard
        | HTTPS / admin bearer key
        v
 Go Control Plane -------- PostgreSQL
+       | GitHub App JWT / short-lived installation token
+       v
+GitHub App API
        ^                     |
        | outbound HTTPS      | projects, agents, leased tasks,
        |                     | deployments and deployment logs
@@ -80,7 +84,15 @@ Agents initiate connections to the Control Plane. No inbound agent listener is o
 
    The API listens on `127.0.0.1:8080` by default. Migrations run automatically at startup. Put a reverse proxy with HTTPS in front of the API for remote dashboard and agent access.
 
-5. Build/run the dashboard:
+5. Optional: configure the GitHub App for private repository support. Set `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY_BASE64` and `GITHUB_APP_SLUG=deploypilotv22` in the Control Plane environment. The App ID and private key must be configured together. To create the base64 value on Windows PowerShell:
+ 
+   ```powershell
+   [Convert]::ToBase64String([IO.File]::ReadAllBytes("C:\path\to\deploypilotv22.pem"))
+   ```
+
+   Configure the App with Repository contents **Read-only**, install it on the repositories you want to import, then use **Projects → Import from GitHub** in the dashboard. The private key must remain in a server-side environment variable or secret store; do not commit it or expose it through a `VITE_*` variable. The App integration does not currently implement GitHub user login/OAuth.
+
+6. Build/run the dashboard:
 
    ```bash
    cd apps/dashboard
@@ -134,14 +146,14 @@ The agent authenticates and polls for tasks every five seconds by default. It re
 
 ## Deploy an application
 
-1. Add a project in the dashboard with its public GitHub repository URL.
+1. Add a project manually with its public GitHub URL, or import a public/private repository through the installed GitHub App.
 2. Ensure the repository has a root-level `Dockerfile` and the app listens on its container port (default `3000`).
 3. Wait until the agent has checked in; the Servers page shows the last heartbeat.
 4. Open **Deployments**, select the project, and provide a 7–64 character hexadecimal commit SHA and branch.
 5. The Control Plane queues the task for a recently active agent. The agent checks out that exact commit, builds the image, replaces the running project container and checks the configured health path.
 6. A successful health check marks the deployment healthy and records the generated application URL. If the new container fails health checks, the agent removes it and restarts the previous container.
 
-Projects currently default to container port `3000`, host port `0` (Docker dynamically selects a host port), and health path `/`. Dynamic host ports require an appropriate firewall policy; a reverse proxy is recommended. Advanced per-project port/health configuration is stored in the database but is not yet exposed in the dashboard UI.
+Projects default to container port `3000`, host port `0` (Docker dynamically selects a host port), and health path `/`. These values can be configured when creating or importing a project and edited later in the Projects table. Dynamic host ports require an appropriate firewall policy; a reverse proxy is recommended.
 
 ## Rollback
 
@@ -157,6 +169,10 @@ Project/deployment endpoints require `Authorization: Bearer <ADMIN_API_KEY>`. Ag
 | GET | `/readyz` | Database readiness |
 | GET / POST | `/api/v1/projects` | List / create projects |
 | GET / DELETE | `/api/v1/projects/{id}` | Read / delete project |
+| PATCH | `/api/v1/projects/{id}` | Update container/host port and health check path |
+| GET | `/api/v1/github/installations` | List DeployPilot GitHub App installations |
+| GET | `/api/v1/github/installations/{id}/repositories` | List repositories available to an installation |
+| POST | `/api/v1/github/projects` | Import an installed GitHub repository |
 | GET / POST | `/api/v1/projects/{id}/deployments` | List / queue deployments |
 | GET | `/api/v1/deployments/{id}` | Deployment details |
 | GET | `/api/v1/deployments/{id}/logs` | Deployment logs |
@@ -169,10 +185,11 @@ Project/deployment endpoints require `Authorization: Bearer <ADMIN_API_KEY>`. Ag
 | POST | `/api/v1/agents/tasks/{id}/start` | Start leased task |
 | POST | `/api/v1/agents/tasks/{id}/heartbeat` | Renew lease |
 | POST | `/api/v1/agents/tasks/{id}/result` | Report task result |
+| POST | `/api/v1/agents/tasks/{id}/github-token` | Request a short-lived installation token for the running task (Agent only) |
 
 ## Automated verification
 
-GitHub Actions runs backend race tests against PostgreSQL 17, static analysis, both Go binary builds, the Control Plane Docker image build and the dashboard production build.
+GitHub Actions runs backend race tests against PostgreSQL 17, static analysis, both Go binary builds, the Control Plane Docker image build and the dashboard production build. Unit tests cover GitHub App JWT signing, installation-token requests, private-repository pagination and the App API/Agent credential access checks.
 
 The separate [DeployPilot test application](https://github.com/selimstone/deploypilot-test) also has an ephemeral end-to-end workflow. It provisions PostgreSQL on a temporary GitHub-hosted Ubuntu runner, starts the real Control Plane and Agent, builds and runs the test repository with Docker, performs two deployments, queues rollback to the prior healthy container, and verifies the restored `/health` endpoint.
 

@@ -957,6 +957,24 @@ tbody tr:hover {
   color: #a9bcff;
 }
 
+.row-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.project-runtime {
+  display: block;
+  max-width: 260px;
+  margin-top: 4px;
+  overflow: hidden;
+  color: #657792;
+  font: 8px 'DM Mono', monospace;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .repo-icon {
   display: grid;
   place-items: center;
@@ -1398,6 +1416,12 @@ footer span {
   letter-spacing: -.4px;
 }
 
+.modal-subtitle {
+  margin: 6px 0 0;
+  color: #8292aa;
+  font-size: 10px;
+}
+
 .modal label {
   display: flex;
   flex-direction: column;
@@ -1437,6 +1461,17 @@ footer span {
   background: #151e2c;
 }
 
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.form-grid label {
+  min-width: 0;
+  margin-bottom: 17px;
+}
+
 .modal-note {
   display: flex;
   align-items: flex-start;
@@ -1462,6 +1497,43 @@ footer span {
   gap: 9px;
   padding-top: 15px;
   border-top: 1px solid #293548;
+}
+
+.panel-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.github-import-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 4px 0 18px;
+}
+
+.github-import-actions a {
+  text-decoration: none;
+}
+
+.inline-warning {
+  padding: 11px 12px;
+  margin: 4px 0 18px;
+  color: #e4bf83;
+  background: rgba(220, 167, 76, .08);
+  border: 1px solid rgba(220, 167, 76, .2);
+  border-radius: 8px;
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+@media (max-width: 760px) {
+  .panel-actions {
+    justify-content: flex-start;
+  }
 }
 
 /* =========================================
@@ -1676,6 +1748,10 @@ footer span {
    ========================================= */
 
 @media (max-width: 760px) {
+  .form-grid {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
   .sidebar {
     position: relative;
     inset: auto;

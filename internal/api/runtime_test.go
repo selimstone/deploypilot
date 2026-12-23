@@ -52,3 +52,82 @@ func TestDecodeJSONRejectsTrailingValues(t *testing.T) {
 		t.Fatalf("expected trailing JSON to be rejected, got %d", rec.Code)
 	}
 }
+
+func TestValidProjectRuntimeConfig(t *testing.T) {
+	valid := []struct {
+		containerPort int
+		hostPort int
+		path string
+	}{
+		{containerPort: 3000, hostPort: 0, path: "/"},
+		{containerPort: 8080, hostPort: 8080, path: "/health"},
+		{containerPort: 65535, hostPort: 65535, path: "/ready"},
+	}
+	for _, value := range valid {
+		if !validProjectRuntimeConfig(value.containerPort, value.hostPort, value.path) {
+			t.Errorf("expected runtime config to be valid: %+v", value)
+		}
+	}
+
+	invalid := []struct {
+		containerPort int
+		hostPort int
+		path string
+	}{
+		{containerPort: 0, hostPort: 0, path: "/"},
+		{containerPort: 65536, hostPort: 0, path: "/"},
+		{containerPort: 3000, hostPort: -1, path: "/"},
+		{containerPort: 3000, hostPort: 65536, path: "/"},
+		{containerPort: 3000, hostPort: 0, path: ""},
+		{containerPort: 3000, hostPort: 0, path: "//example.com"},
+		{containerPort: 3000, hostPort: 0, path: "/../admin"},
+		{containerPort: 3000, hostPort: 0, path: "/health?next=admin"},
+		{containerPort: 3000, hostPort: 0, path: "/health#fragment"},
+		{containerPort: 3000, hostPort: 0, path: "/" + strings.Repeat("a", 255)},
+	}
+	for _, value := range invalid {
+		if validProjectRuntimeConfig(value.containerPort, value.hostPort, value.path) {
+			t.Errorf("expected runtime config to be rejected: %+v", value)
+		}
+	}
+}
+
+func TestValidGitBranch(t *testing.T) {
+	valid := []string{
+		"main",
+		"feature/add-runtime-settings",
+		"release/2026-12",
+		"feature/api.v2",
+	}
+	for _, branch := range valid {
+		if !validGitBranch(branch) {
+			t.Errorf("expected branch to be accepted: %q", branch)
+		}
+	}
+
+	invalid := []string{
+		"",
+		"@",
+		"-main",
+		"/main",
+		"main/",
+		"main//next",
+		"main..next",
+		"main@{next}",
+		".hidden",
+		"feature/.hidden",
+		"release/v1.lock",
+		"branch.",
+		"branch name",
+		"branch?query",
+		"branch[one]",
+		"branch\\\\name",
+		"branch\\nname",
+		strings.Repeat("a", 121),
+	}
+	for _, branch := range invalid {
+		if validGitBranch(branch) {
+			t.Errorf("expected branch to be rejected: %q", branch)
+		}
+	}
+}
