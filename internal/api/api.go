@@ -22,9 +22,12 @@ type Project struct {
 	ID            string    `json:"id"`
 	Name          string    `json:"name"`
 	RepositoryURL string    `json:"repository_url"`
-	DefaultBranch string    `json:"default_branch"`
-	CreatedAt     time.Time `json:"created_at"`
-	UpdatedAt     time.Time `json:"updated_at"`
+	DefaultBranch  string    `json:"default_branch"`
+	ContainerPort  int       `json:"container_port"`
+	HostPort       int       `json:"host_port"`
+	HealthCheckPath string   `json:"health_check_path"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
 }
 
 type Deployment struct {
@@ -46,6 +49,7 @@ func New(db *pgxpool.Pool) http.Handler {
 	mux.HandleFunc("GET /api/v1/projects", a.listProjects)
 	mux.HandleFunc("POST /api/v1/projects", a.createProject)
 	mux.HandleFunc("GET /api/v1/projects/{id}", a.getProject)
+	mux.HandleFunc("PATCH /api/v1/projects/{id}", a.updateProject)
 	mux.HandleFunc("DELETE /api/v1/projects/{id}", a.deleteProject)
 	mux.HandleFunc("GET /api/v1/projects/{id}/deployments", a.listDeployments)
 	mux.HandleFunc("POST /api/v1/projects/{id}/deployments", a.createDeployment)
@@ -68,7 +72,7 @@ func (a *API) ready(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) listProjects(w http.ResponseWriter, r *http.Request) {
-	rows, err := a.db.Query(r.Context(), `SELECT id, name, repository_url, default_branch, created_at, updated_at FROM projects ORDER BY created_at DESC`)
+	rows, err := a.db.Query(r.Context(), `SELECT id, name, repository_url, default_branch, container_port, host_port, health_check_path, created_at, updated_at FROM projects ORDER BY created_at DESC`)
 	if err != nil {
 		writeError(w, 500, "database_error", "Could not list projects")
 		return
@@ -77,7 +81,7 @@ func (a *API) listProjects(w http.ResponseWriter, r *http.Request) {
 	items := make([]Project, 0)
 	for rows.Next() {
 		var p Project
-		if err := rows.Scan(&p.ID, &p.Name, &p.RepositoryURL, &p.DefaultBranch, &p.CreatedAt, &p.UpdatedAt); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &p.RepositoryURL, &p.DefaultBranch, &p.ContainerPort, &p.HostPort, &p.HealthCheckPath, &p.CreatedAt, &p.UpdatedAt); err != nil {
 			writeError(w, 500, "database_error", "Could not read projects")
 			return
 		}
@@ -92,9 +96,12 @@ func (a *API) listProjects(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) createProject(w http.ResponseWriter, r *http.Request) {
 	var input struct {
-		Name          string `json:"name"`
-		RepositoryURL string `json:"repository_url"`
-		DefaultBranch string `json:"default_branch"`
+		Name           string `json:"name"`
+		RepositoryURL  string `json:"repository_url"`
+		DefaultBranch  string `json:"default_branch"`
+		ContainerPort  int    `json:"container_port"`
+		HostPort       int    `json:"host_port"`
+		HealthCheckPath string `json:"health_check_path"`
 	}
 	if !decodeJSON(w, r, &input) {
 		return
@@ -117,12 +124,22 @@ func (a *API) createProject(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, "validation_error", "default_branch must be at most 120 characters")
 		return
 	}
+	if input.ContainerPort == 0 {
+		input.ContainerPort = 3000
+	}
+	if input.HealthCheckPath == "" {
+		input.HealthCheckPath = "/"
+	}
+	if !validProjectRuntimeConfig(input.ContainerPort, input.HostPort, input.HealthCheckPath) {
+		writeError(w, 400, "validation_error", "container_port must be 1-65535, host_port 0-65535, and health_check_path a safe absolute path")
+		return
+	}
 	var p Project
 	err := a.db.QueryRow(r.Context(), `
-		INSERT INTO projects(name, repository_url, default_branch)
-		VALUES($1, $2, $3)
-		RETURNING id, name, repository_url, default_branch, created_at, updated_at
-	`, input.Name, input.RepositoryURL, input.DefaultBranch).Scan(&p.ID, &p.Name, &p.RepositoryURL, &p.DefaultBranch, &p.CreatedAt, &p.UpdatedAt)
+		INSERT INTO projects(name, repository_url, default_branch, container_port, host_port, health_check_path)
+		VALUES($1, $2, $3, $4, $5, $6)
+		RETURNING id, name, repository_url, default_branch, container_port, host_port, health_check_path, created_at, updated_at
+	`, input.Name, input.RepositoryURL, input.DefaultBranch, input.ContainerPort, input.HostPort, input.HealthCheckPath).Scan(&p.ID, &p.Name, &p.RepositoryURL, &p.DefaultBranch, &p.ContainerPort, &p.HostPort, &p.HealthCheckPath, &p.CreatedAt, &p.UpdatedAt)
 	if err != nil {
 		writeError(w, 500, "database_error", "Could not create project")
 		return
@@ -132,7 +149,7 @@ func (a *API) createProject(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) getProject(w http.ResponseWriter, r *http.Request) {
 	var p Project
-	err := a.db.QueryRow(r.Context(), `SELECT id, name, repository_url, default_branch, created_at, updated_at FROM projects WHERE id=$1`, r.PathValue("id")).
+	err := a.db.QueryRow(r.Context(), `SELECT id, name, repository_url, default_branch, container_port, host_port, health_check_path, created_at, updated_at FROM projects WHERE id=$1`, r.PathValue("id")).
 		Scan(&p.ID, &p.Name, &p.RepositoryURL, &p.DefaultBranch, &p.CreatedAt, &p.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, 404, "not_found", "Project not found")
@@ -143,6 +160,70 @@ func (a *API) getProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]any{"data": p})
+}
+
+func (a *API) updateProject(w http.ResponseWriter, r *http.Request) {
+	var input struct {
+		ContainerPort   *int    `json:"container_port"`
+		HostPort        *int    `json:"host_port"`
+		HealthCheckPath *string `json:"health_check_path"`
+	}
+	if !decodeJSON(w, r, &input) {
+		return
+	}
+	var current Project
+	err := a.db.QueryRow(r.Context(), `
+		SELECT id, name, repository_url, default_branch, container_port, host_port, health_check_path, created_at, updated_at
+		FROM projects WHERE id=$1
+	`, r.PathValue("id")).Scan(&current.ID, &current.Name, &current.RepositoryURL, &current.DefaultBranch, &current.ContainerPort, &current.HostPort, &current.HealthCheckPath, &current.CreatedAt, &current.UpdatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, 404, "not_found", "Project not found")
+		return
+	}
+	if err != nil {
+		writeError(w, 500, "database_error", "Could not read project")
+		return
+	}
+	containerPort := current.ContainerPort
+	hostPort := current.HostPort
+	healthCheckPath := current.HealthCheckPath
+	if input.ContainerPort != nil {
+		containerPort = *input.ContainerPort
+	}
+	if input.HostPort != nil {
+		hostPort = *input.HostPort
+	}
+	if input.HealthCheckPath != nil {
+		healthCheckPath = strings.TrimSpace(*input.HealthCheckPath)
+	}
+	if !validProjectRuntimeConfig(containerPort, hostPort, healthCheckPath) {
+		writeError(w, 400, "validation_error", "container_port must be 1-65535, host_port 0-65535, and health_check_path a safe absolute path")
+		return
+	}
+	var p Project
+	err = a.db.QueryRow(r.Context(), `
+		UPDATE projects
+		SET container_port=$2, host_port=$3, health_check_path=$4, updated_at=NOW()
+		WHERE id=$1
+		RETURNING id, name, repository_url, default_branch, container_port, host_port, health_check_path, created_at, updated_at
+	`, current.ID, containerPort, hostPort, healthCheckPath).Scan(&p.ID, &p.Name, &p.RepositoryURL, &p.DefaultBranch, &p.ContainerPort, &p.HostPort, &p.HealthCheckPath, &p.CreatedAt, &p.UpdatedAt)
+	if err != nil {
+		writeError(w, 500, "database_error", "Could not update project runtime settings")
+		return
+	}
+	writeJSON(w, 200, map[string]any{"data": p})
+}
+
+func validProjectRuntimeConfig(containerPort, hostPort int, healthCheckPath string) bool {
+	return containerPort >= 1 &&
+		containerPort <= 65535 &&
+		hostPort >= 0 &&
+		hostPort <= 65535 &&
+		len(healthCheckPath) <= 255 &&
+		strings.HasPrefix(healthCheckPath, "/") &&
+		!strings.HasPrefix(healthCheckPath, "//") &&
+		!strings.Contains(healthCheckPath, "..") &&
+		!strings.ContainsAny(healthCheckPath, "?#\\r\\n")
 }
 
 func (a *API) deleteProject(w http.ResponseWriter, r *http.Request) {
