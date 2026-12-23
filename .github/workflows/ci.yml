@@ -23,8 +23,8 @@ jobs:
           --health-retries 10
     env:
       DATABASE_URL: postgres://deploypilot:deploypilot_test_password@localhost:5432/deploypilot_test?sslmode=disable
-      ADMIN_API_KEY: ci-admin-secret
-      AGENT_REGISTRATION_SECRET: ci-agent-secret
+      ADMIN_API_KEY: ci-only-admin-secret-value-at-least-32-bytes
+      AGENT_REGISTRATION_SECRET: ci-only-agent-registration-secret-32bytes
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
