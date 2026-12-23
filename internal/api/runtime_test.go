@@ -1,0 +1,5 @@
+package api
+import("net/http";"net/http/httptest";"testing")
+func TestAdminAuth(t *testing.T){called:=false;h:=WithAdminAuth("strong-secret",http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){called=true;w.WriteHeader(204)}));r:=httptest.NewRequest("GET","/api/v1/projects",nil);w:=httptest.NewRecorder();h.ServeHTTP(w,r);if w.Code!=401||called{t.Fatal("unauthenticated request was allowed")};r=httptest.NewRequest("GET","/api/v1/projects",nil);r.Header.Set("Authorization","Bearer strong-secret");w=httptest.NewRecorder();h.ServeHTTP(w,r);if w.Code!=204||!called{t.Fatal("authenticated request was rejected")}}
+func TestAgentRoutesPassAdminMiddleware(t *testing.T){called:=false;h:=WithAdminAuth("secret",http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){called=true;w.WriteHeader(204)}));r:=httptest.NewRequest("GET","/api/v1/agents/me",nil);w:=httptest.NewRecorder();h.ServeHTTP(w,r);if !called||w.Code!=204{t.Fatal("agent route intercepted")}}
+func TestSecureSecretEqual(t *testing.T){if !secureSecretEqual("same","same"){t.Fatal("matching secret rejected")};if secureSecretEqual("bad","same"){t.Fatal("different secret accepted")}}
