@@ -6,17 +6,16 @@ services:
     environment:
       POSTGRES_DB: deploypilot
       POSTGRES_USER: deploypilot
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-deploypilot_dev_password}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - deploypilot_postgres_data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U deploypilot -d deploypilot"]
       interval: 5s
       timeout: 5s
-      retries: 10
-
+      retries: 15
   control-plane:
     build:
       context: .
@@ -25,12 +24,14 @@ services:
     restart: unless-stopped
     environment:
       PORT: "8080"
-      DATABASE_URL: postgres://deploypilot:${POSTGRES_PASSWORD:-deploypilot_dev_password}@postgres:5432/deploypilot?sslmode=disable
+      DATABASE_URL: postgres://deploypilot:${POSTGRES_PASSWORD}@postgres:5432/deploypilot?sslmode=disable
+      ADMIN_API_KEY: ${ADMIN_API_KEY:?Set ADMIN_API_KEY in .env}
+      AGENT_REGISTRATION_SECRET: ${AGENT_REGISTRATION_SECRET:?Set AGENT_REGISTRATION_SECRET in .env}
+      DASHBOARD_ORIGINS: ${DASHBOARD_ORIGINS:-http://localhost:5173}
     ports:
       - "8080:8080"
     depends_on:
       postgres:
         condition: service_healthy
-
 volumes:
   deploypilot_postgres_data:
