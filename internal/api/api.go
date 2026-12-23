@@ -151,7 +151,7 @@ func (a *API) createProject(w http.ResponseWriter, r *http.Request) {
 func (a *API) getProject(w http.ResponseWriter, r *http.Request) {
 	var p Project
 	err := a.db.QueryRow(r.Context(), `SELECT id, name, repository_url, default_branch, container_port, host_port, health_check_path, github_installation_id, created_at, updated_at FROM projects WHERE id=$1`, r.PathValue("id")).
-		Scan(&p.ID, &p.Name, &p.RepositoryURL, &p.DefaultBranch, &p.ContainerPort, &p.HostPort, &p.HealthCheckPath, &p.CreatedAt, &p.UpdatedAt)
+		Scan(&p.ID, &p.Name, &p.RepositoryURL, &p.DefaultBranch, &p.ContainerPort, &p.HostPort, &p.HealthCheckPath, &p.GitHubInstallationID, &p.CreatedAt, &p.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, 404, "not_found", "Project not found")
 		return
@@ -174,7 +174,7 @@ func (a *API) updateProject(w http.ResponseWriter, r *http.Request) {
 	}
 	var current Project
 	err := a.db.QueryRow(r.Context(), `
-		SELECT id, name, repository_url, default_branch, container_port, host_port, health_check_path, created_at, updated_at
+		SELECT id, name, repository_url, default_branch, container_port, host_port, health_check_path, github_installation_id, created_at, updated_at
 		FROM projects WHERE id=$1
 	`, r.PathValue("id")).Scan(&current.ID, &current.Name, &current.RepositoryURL, &current.DefaultBranch, &current.ContainerPort, &current.HostPort, &current.HealthCheckPath, &current.GitHubInstallationID, &current.CreatedAt, &current.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
