@@ -1223,7 +1223,7 @@ export default function App() {
             {registeredAgent ? (
               <>
                 <div className="alert"><span><ShieldCheck size={15} /> This token is shown once. Copy it now; it cannot be retrieved later.</span></div>
-                <label>Agent token<input readOnly type="password" value={registeredAgent.token} onFocus={e => e.currentTarget.select()} /></label>
+                <label>Agent token<input readOnly type="text" value={registeredAgent.token} onFocus={e => e.currentTarget.select()} /></label>
                 <div className="modal-actions">
                   <button type="button" className="secondary" onClick={() => void navigator.clipboard.writeText(registeredAgent.token)}><Copy size={14} /> Copy token</button>
                   <button type="button" className="primary" onClick={() => { setRegisteredAgent(null); setShowAgentRegister(false); setActive('Servers') }}>I saved the token</button>
