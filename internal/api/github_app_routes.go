@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 	"strings"
@@ -9,13 +10,21 @@ import (
 	"github.com/selimstone/deploypilot/internal/githubapp"
 )
 
+type GitHubAppService interface {
+	Configured() bool
+	ListInstallations(context.Context) ([]githubapp.Installation, error)
+	ListRepositories(context.Context, int64) ([]githubapp.Repository, error)
+	GetRepository(context.Context, int64, string) (githubapp.Repository, error)
+	CreateInstallationToken(context.Context, int64) (githubapp.InstallationToken, error)
+}
+
 type githubAppRoutes struct {
 	db *pgxpool.Pool
-	app *githubapp.Client
+	app GitHubAppService
 	slug string
 }
 
-func WithGitHubAppRoutes(db *pgxpool.Pool, app *githubapp.Client, slug string, next http.Handler) http.Handler {
+func WithGitHubAppRoutes(db *pgxpool.Pool, app GitHubAppService, slug string, next http.Handler) http.Handler {
 	routes := githubAppRoutes{db: db, app: app, slug: strings.TrimSpace(slug)}
 	if routes.slug == "" {
 		routes.slug = "deploypilotv22"
