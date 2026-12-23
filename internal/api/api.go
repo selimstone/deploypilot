@@ -121,8 +121,8 @@ func (a *API) createProject(w http.ResponseWriter, r *http.Request) {
 	if input.DefaultBranch == "" {
 		input.DefaultBranch = "main"
 	}
-	if len(input.DefaultBranch) > 120 {
-		writeError(w, 400, "validation_error", "default_branch must be at most 120 characters")
+	if !validGitBranch(input.DefaultBranch) {
+		writeError(w, 400, "validation_error", "default_branch is not a valid Git branch name")
 		return
 	}
 	if input.ContainerPort == 0 {
