@@ -1,24 +1,24 @@
-# Environment
+# Secrets
 .env
 .env.*
 !.env.example
-
+*.pem
+*.key
 # Go
 *.exe
 *.test
 *.out
 /vendor/
-
+/control-plane
+/agent
+/deploypilot-agent
 # Node
 node_modules/
 dist/
 .next/
-
-# IDE / OS
+# IDE and OS
 .vscode/
 .idea/
 .DS_Store
 Thumbs.db
-
-# Logs
 *.log
