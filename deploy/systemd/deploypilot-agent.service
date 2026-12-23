@@ -1,0 +1,28 @@
+[Unit]
+Description=DeployPilot VPS Agent
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=simple
+User=deploypilot
+SupplementaryGroups=docker
+EnvironmentFile=/etc/deploypilot/agent.env
+ExecStart=/usr/local/bin/deploypilot-agent
+Restart=always
+RestartSec=5
+WorkingDirectory=/var/lib/deploypilot
+StateDirectory=deploypilot
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/deploypilot
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

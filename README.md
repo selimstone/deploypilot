@@ -1,210 +1,194 @@
 # DeployPilot
 
-**A self-hosted deployment control plane built with Go.**
+**A self-hosted deployment control plane with a Go VPS agent and Docker-based deployment runner.**
 
-DeployPilot is an early-stage self-hosted deployment platform designed to manage application projects and automate deployments through a centralized control plane.
+DeployPilot v0.2 extends the original project/deployment dashboard with authenticated API access, one-time agent registration, outbound task polling, Docker image builds, health checks, deployment logs and rollback to a previously healthy container.
 
-The project combines a Go backend, PostgreSQL persistence, and a React + TypeScript dashboard.
+## What v0.2 includes
 
-> **Current development status:** The initial frontend implementation is complete. Backend infrastructure for automated deployments, VPS agent communication, and build orchestration is actively under development.
+- Go Control Plane and PostgreSQL with versioned embedded migrations.
+- Admin API protected by a bearer key.
+- VPS agents registered using a one-time token. Only the SHA-256 hash is stored; tokens can be revoked.
+- Outbound agent polling with database-backed 60-second leases and retry limits.
+- Public HTTPS GitHub repository checkout at an exact commit SHA.
+- Docker image build from a repository-root `Dockerfile`.
+- Container deployment with HTTP health checks.
+- Deployment status, basic operational logs, public URL and previous-container rollback.
+- Dashboard settings for session-only API credentials, agent registration/revocation and deployment logs.
 
-## Project Status
+## Important security and scope notes
 
-| Component | Status |
-|---|---|
-| React Dashboard | Complete |
-| Projects Management | Implemented |
-| Deployments Management | Implemented |
-| Servers Dashboard | Initial UI complete |
-| Settings Dashboard | Initial UI complete |
-| Go Control Plane | Implemented |
-| PostgreSQL Persistence | Implemented |
-| VPS Agent | Planned |
-| Automated Build System | In Progress |
-| Docker Deployment Engine | Planned |
-| Automatic Rollback | Planned |
+DeployPilot is a **single-workspace self-hosted tool**, not a multi-tenant hosted PaaS. A VPS agent needs Docker daemon access; this is effectively root access on that host. Register agents only on servers you control and deploy only source repositories you trust. Docker builds execute repository-controlled build instructions.
 
-## Features
+v0.2 currently supports **public HTTPS GitHub repositories** with a root-level Dockerfile. Private repositories, registry push, build sandboxing, app environment-secret injection, multi-tenant isolation, domain routing and built-in TLS termination are not included. The agent creates HTTP URLs on the published host port. Put a TLS reverse proxy and firewall rules in front of applications before exposing them publicly.
 
-### Frontend
-- Dark, responsive dashboard
-- Project creation, listing, and management
-- Deployment history and status tracking
-- Server management interface
-- Settings interface
-- API integration with the Go control plane
-
-### Backend
-- Go HTTP control plane
-- PostgreSQL persistence with embedded, versioned SQL migrations
-- Project create, list, detail, and delete endpoints
-- Deployment record creation and listing
-- Validated deployment status transitions
-- Health and readiness endpoints
+The deployment strategy stops the existing project container before starting the replacement, then probes the new container. If the new container fails its health check, the agent restarts the previous container. This is a short-downtime replacement, not a zero-downtime rolling deployment.
 
 ## Architecture
 
 ```text
-React Dashboard
-      |
-      | HTTP / JSON
-      v
-Go Control Plane ---- PostgreSQL
-      |
-      +-- Project API
-      +-- Deployment API
-      +-- Lifecycle validation
-      |
-      +-- [Planned] Agent Communication
-      +-- [Planned] Build Orchestration
-      +-- [Planned] Deployment Engine
+React + TypeScript Dashboard
+       | HTTPS / admin bearer key
+       v
+Go Control Plane -------- PostgreSQL
+       ^                     |
+       | outbound HTTPS      | projects, agents, leased tasks,
+       |                     | deployments and deployment logs
+Go VPS Agent <--------------+
+       |
+       +-- Git checkout at exact commit
+       +-- Docker image build
+       +-- Docker container replacement
+       +-- HTTP health check
+       +-- task result reporting
 ```
+
+Agents initiate connections to the Control Plane. No inbound agent listener is opened.
 
 ## Requirements
 
-- Go 1.25+
-- Docker Desktop with Docker Compose
-- Node.js 22+ (for the dashboard)
+### Control Plane
+- Go 1.26+ (for local development/builds)
+- PostgreSQL 15+ (PostgreSQL 17 is used by Compose)
+- Docker Engine and Docker Compose (bundled stack)
+- Node.js 22+ and npm (dashboard)
+- HTTPS reverse proxy for remote/production access
 
-## Quick Start
+### Agent host
+- Linux VPS recommended
+- Docker Engine and Git
+- Network access to the Control Plane and public GitHub
+- Public hostname or IP address for generated application URLs
 
-### 1. Start PostgreSQL
+## Quick start: Control Plane
 
-```powershell
-docker compose up -d postgres
-```
+1. Copy `.env.example` to `.env`.
+2. Generate three independent random values:
 
-The default local database is:
+   ```bash
+   openssl rand -hex 32
+   openssl rand -hex 32
+   openssl rand -hex 32
+   ```
 
-- Database: `deploypilot`
-- User: `deploypilot`
-- Password: `deploypilot_dev_password`
-- Port: `5432`
+3. Set `POSTGRES_PASSWORD`, `ADMIN_API_KEY`, and `AGENT_REGISTRATION_SECRET` in `.env`. Use separate values. Set `DASHBOARD_ORIGINS` to the exact browser origin(s), comma-separated. Never expose the admin key in a `VITE_*` variable.
+4. Start the database and Control Plane:
 
-For anything beyond local development, override the default password using `POSTGRES_PASSWORD`.
+   ```bash
+   docker compose up --build -d
+   ```
 
-### 2. Run the Control Plane
+   The API listens on `127.0.0.1:8080` by default. Migrations run automatically at startup. Put a reverse proxy with HTTPS in front of the API for remote dashboard and agent access.
 
-```powershell
-go mod download
-go run ./cmd/control-plane
-```
+5. Build/run the dashboard:
 
-The server starts at `http://localhost:8080`.
+   ```bash
+   cd apps/dashboard
+   npm ci
+   # Set VITE_API_URL to the public HTTPS Control Plane URL before building.
+   npm run build
+   npm run dev
+   ```
 
-Database migrations are applied automatically at startup.
+6. Open the dashboard and go to **Settings**. Enter `ADMIN_API_KEY` and `AGENT_REGISTRATION_SECRET`. The dashboard stores these values in the current browser session only. The admin key is sent as a Bearer token; the registration secret is used for agent administration.
 
-### 3. Run the Dashboard
+## Register a VPS agent
 
-In a second terminal:
+1. In the dashboard, open **Servers** and select **Register agent**. The token is displayed once. Copy it immediately.
+2. Build the agent binary:
 
-```powershell
-cd apps/dashboard
-npm install
-npm run dev
-```
+   ```bash
+   go build -trimpath -ldflags="-s -w" -o deploypilot-agent ./cmd/agent
+   ```
 
-Open `http://localhost:5173`.
+3. Copy the binary to a Linux VPS. Install Git and Docker Engine. Create a dedicated service user and grant Docker access. Remember that Docker access is effectively root access.
+4. Create a root-readable environment file, for example `/etc/deploypilot/agent.env`:
 
-### Run the Full Backend Stack in Docker
+   ```ini
+   CONTROL_PLANE_URL=https://control.example.com
+   AGENT_TOKEN=PASTE_THE_ONE_TIME_TOKEN
+   AGENT_PUBLIC_HOST=deploy.example.com
+   AGENT_NAME=production-vps-1
+   AGENT_POLL_INTERVAL=5s
+   ```
 
-```powershell
-docker compose up --build -d
-```
+   `AGENT_PUBLIC_HOST` is a hostname or IP only, without scheme, path or port. The current generated application URL uses HTTP plus the published host port. Put a TLS reverse proxy in front of public applications.
 
-The API will be available at `http://localhost:8080`.
+5. Install the binary and systemd unit:
 
-## API
+   ```bash
+   sudo useradd --system --home /var/lib/deploypilot --create-home deploypilot
+   sudo usermod -aG docker deploypilot
+   sudo install -m 0755 deploypilot-agent /usr/local/bin/deploypilot-agent
+   sudo chown root:root /etc/deploypilot/agent.env
+   sudo chmod 600 /etc/deploypilot/agent.env
+   sudo install -m 0644 deploy/systemd/deploypilot-agent.service /etc/systemd/system/deploypilot-agent.service
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now deploypilot-agent
+   sudo systemctl status deploypilot-agent
+   ```
 
-| Method | Endpoint | Description |
+   Add `AGENT_WORK_DIR=/var/lib/deploypilot` to the environment file. The supplied systemd unit uses a dedicated account, a restricted filesystem view and the Docker supplementary group. Docker access is still effectively root access. Keep the token out of shell history and logs.
+
+The agent authenticates and polls for tasks every five seconds by default. It renews its task lease during longer-running builds and deployments.
+
+## Deploy an application
+
+1. Add a project in the dashboard with its public GitHub repository URL.
+2. Ensure the repository has a root-level `Dockerfile` and the app listens on its container port (default `3000`).
+3. Wait until the agent has checked in; the Servers page shows the last heartbeat.
+4. Open **Deployments**, select the project, and provide a 7–64 character hexadecimal commit SHA and branch.
+5. The Control Plane queues the task for a recently active agent. The agent checks out that exact commit, builds the image, replaces the running project container and checks the configured health path.
+6. A successful health check marks the deployment healthy and records the generated application URL. If the new container fails health checks, the agent removes it and restarts the previous container.
+
+Projects currently default to container port `3000`, host port `0` (Docker dynamically selects a host port), and health path `/`. Dynamic host ports require an appropriate firewall policy; a reverse proxy is recommended. Advanced per-project port/health configuration is stored in the database but is not yet exposed in the dashboard UI.
+
+## Rollback
+
+Open a deployment that has a previous healthy version and choose **Roll back**. The Control Plane queues a rollback task. The agent starts the previous healthy container and checks its health endpoint. If the restored container fails, the agent restarts the container that was active before the rollback.
+
+## API overview
+
+Project/deployment endpoints require `Authorization: Bearer <ADMIN_API_KEY>`. Agent administration additionally requires `X-Registration-Secret: <AGENT_REGISTRATION_SECRET>`. Agent runtime endpoints use `Authorization: Bearer <ONE_TIME_AGENT_TOKEN>`.
+
+| Method | Endpoint | Purpose |
 |---|---|---|
 | GET | `/healthz` | Process health |
 | GET | `/readyz` | Database readiness |
-| GET | `/api/v1/projects` | List projects |
-| POST | `/api/v1/projects` | Create project |
-| GET | `/api/v1/projects/{id}` | Get project |
-| DELETE | `/api/v1/projects/{id}` | Delete project |
-| GET | `/api/v1/projects/{id}/deployments` | List project deployments |
-| POST | `/api/v1/projects/{id}/deployments` | Create deployment record |
-| PATCH | `/api/v1/deployments/{id}/status` | Change deployment status |
+| GET / POST | `/api/v1/projects` | List / create projects |
+| GET / DELETE | `/api/v1/projects/{id}` | Read / delete project |
+| GET / POST | `/api/v1/projects/{id}/deployments` | List / queue deployments |
+| GET | `/api/v1/deployments/{id}` | Deployment details |
+| GET | `/api/v1/deployments/{id}/logs` | Deployment logs |
+| POST | `/api/v1/deployments/{id}/rollback` | Queue rollback |
+| POST | `/api/v1/agents/register` | Register an agent |
+| GET | `/api/v1/agents` | List agents |
+| DELETE | `/api/v1/agents/{id}` | Revoke an agent |
+| GET | `/api/v1/agents/me` | Agent identity / heartbeat |
+| POST | `/api/v1/agents/tasks/claim` | Claim a task (204 when empty) |
+| POST | `/api/v1/agents/tasks/{id}/start` | Start leased task |
+| POST | `/api/v1/agents/tasks/{id}/heartbeat` | Renew lease |
+| POST | `/api/v1/agents/tasks/{id}/result` | Report task result |
 
-### Create a Project
+## Development checks
 
-```json
-{
-  "name": "sample-app",
-  "repository_url": "https://github.com/owner/sample-app",
-  "default_branch": "main"
-}
-```
-
-### Create a Deployment Record
-
-```json
-{
-  "commit_sha": "0123456789abcdef",
-  "branch": "main"
-}
-```
-
-New deployment records start in `pending`. Status changes are validated by the lifecycle state machine.
-
-**Note:** Creating a deployment record does not yet trigger an actual build or container deployment.
-
-## Deployment Lifecycle
-
-```text
-pending -> queued -> building -> built -> deploying -> healthy
-   |         |         |        |          |
-   +---------+---------+--------+----------+--> failed
-                                               |
-                                               v
-                                         rolling_back
-                                               |
-                                               v
-                                          rolled_back
-```
-
-The lifecycle state machine validates status transitions. Automated execution and health-based rollback are planned backend capabilities.
-
-## Development Checks
-
-Backend:
-
-```powershell
+```bash
 gofmt -w cmd internal
-go test ./...
+go test -race ./...
 go vet ./...
 go build ./cmd/control-plane
+go build ./cmd/agent
 ```
 
 Dashboard:
 
-```powershell
+```bash
 cd apps/dashboard
-npm install
+npm ci
 npm run build
 ```
 
-## Security Notes
-
-- The default database password is for local development only.
-- This release does not execute repository code or arbitrary shell commands.
-- Do not expose the API publicly without authentication, authorization, TLS termination, rate limiting, and production secret management.
-- GitHub repository URLs are stored as metadata; OAuth and webhook verification are not yet implemented.
-
-## Roadmap
-
-- [ ] GitHub App authentication and signed webhook processing
-- [ ] VPS agent registration and authentication
-- [ ] Secure agent-to-control-plane communication
-- [ ] Isolated build workers
-- [ ] OCI image building and publishing
-- [ ] Docker-based container deployment
-- [ ] Deployment health checks
-- [ ] Automated rollback to the last healthy release
-- [ ] Environment variables and encrypted secrets
-- [ ] Live logs and server monitoring
+GitHub Actions runs Go tests, vet, builds both binaries and the Control Plane Docker image, and builds the dashboard.
 
 ## License
 

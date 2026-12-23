@@ -1,24 +1,48 @@
 name: CI
-
 on:
   push:
-    branches: [main]
   pull_request:
-    branches: [main]
-
+permissions:
+  contents: read
 jobs:
   backend:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: deploypilot_test
+          POSTGRES_USER: deploypilot
+          POSTGRES_PASSWORD: deploypilot_test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U deploypilot -d deploypilot_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://deploypilot:deploypilot_test_password@localhost:5432/deploypilot_test?sslmode=disable
+      ADMIN_API_KEY: ci-only-admin-secret-value-at-least-32-bytes
+      AGENT_REGISTRATION_SECRET: ci-only-agent-registration-secret-32bytes
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
           cache: true
-      - run: go test ./...
-      - run: go vet ./...
-      - run: go build ./cmd/control-plane
-
+      - name: Format Go sources
+        run: gofmt -w $(find cmd internal -type f -name '*.go')
+      - name: Unit and migration tests
+        run: go test -race ./...
+      - name: Static analysis
+        run: go vet ./...
+      - name: Build binaries
+        run: |
+          go build -trimpath ./cmd/control-plane
+          go build -trimpath ./cmd/agent
+      - name: Build Control Plane image
+        run: docker build --pull -t deploypilot/control-plane:ci .
   dashboard:
     runs-on: ubuntu-latest
     defaults:
@@ -31,5 +55,25 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: apps/dashboard/package-lock.json
-      - run: npm install
+      - run: npm ci
       - run: npm run build
+
+  package:
+    runs-on: ubuntu-latest
+    needs: [backend, dashboard]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create source overlay archive
+        run: |
+          zip -r "$RUNNER_TEMP/deploypilot-v0.2.0.zip" . \
+            -x ".git/*" \
+            -x "*/node_modules/*" \
+            -x "*/dist/*" \
+            -x ".env" \
+            -x "*/.env"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deploypilot-v0.2.0-source
+          path: ${{ runner.temp }}/deploypilot-v0.2.0.zip
+          if-no-files-found: error
+          retention-days: 14
