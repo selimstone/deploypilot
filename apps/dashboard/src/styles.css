@@ -957,6 +957,13 @@ tbody tr:hover {
   color: #a9bcff;
 }
 
+.row-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
 .project-runtime {
   display: block;
   max-width: 260px;
@@ -1407,6 +1414,12 @@ footer span {
   color: #f0f4fc;
   font-size: 18px;
   letter-spacing: -.4px;
+}
+
+.modal-subtitle {
+  margin: 6px 0 0;
+  color: #8292aa;
+  font-size: 10px;
 }
 
 .modal label {
