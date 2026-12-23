@@ -26,6 +26,7 @@ type Project struct {
 	ContainerPort  int       `json:"container_port"`
 	HostPort       int       `json:"host_port"`
 	HealthCheckPath string   `json:"health_check_path"`
+	GitHubInstallationID int64 `json:"github_installation_id,omitempty"`
 	CreatedAt      time.Time `json:"created_at"`
 	UpdatedAt      time.Time `json:"updated_at"`
 }
@@ -72,7 +73,7 @@ func (a *API) ready(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) listProjects(w http.ResponseWriter, r *http.Request) {
-	rows, err := a.db.Query(r.Context(), `SELECT id, name, repository_url, default_branch, container_port, host_port, health_check_path, created_at, updated_at FROM projects ORDER BY created_at DESC`)
+	rows, err := a.db.Query(r.Context(), `SELECT id, name, repository_url, default_branch, container_port, host_port, health_check_path, github_installation_id, created_at, updated_at FROM projects ORDER BY created_at DESC`)
 	if err != nil {
 		writeError(w, 500, "database_error", "Could not list projects")
 		return
@@ -81,7 +82,7 @@ func (a *API) listProjects(w http.ResponseWriter, r *http.Request) {
 	items := make([]Project, 0)
 	for rows.Next() {
 		var p Project
-		if err := rows.Scan(&p.ID, &p.Name, &p.RepositoryURL, &p.DefaultBranch, &p.ContainerPort, &p.HostPort, &p.HealthCheckPath, &p.CreatedAt, &p.UpdatedAt); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &p.RepositoryURL, &p.DefaultBranch, &p.ContainerPort, &p.HostPort, &p.HealthCheckPath, &p.GitHubInstallationID, &p.CreatedAt, &p.UpdatedAt); err != nil {
 			writeError(w, 500, "database_error", "Could not read projects")
 			return
 		}
@@ -138,8 +139,8 @@ func (a *API) createProject(w http.ResponseWriter, r *http.Request) {
 	err := a.db.QueryRow(r.Context(), `
 		INSERT INTO projects(name, repository_url, default_branch, container_port, host_port, health_check_path)
 		VALUES($1, $2, $3, $4, $5, $6)
-		RETURNING id, name, repository_url, default_branch, container_port, host_port, health_check_path, created_at, updated_at
-	`, input.Name, input.RepositoryURL, input.DefaultBranch, input.ContainerPort, input.HostPort, input.HealthCheckPath).Scan(&p.ID, &p.Name, &p.RepositoryURL, &p.DefaultBranch, &p.ContainerPort, &p.HostPort, &p.HealthCheckPath, &p.CreatedAt, &p.UpdatedAt)
+		RETURNING id, name, repository_url, default_branch, container_port, host_port, health_check_path, github_installation_id, created_at, updated_at
+	`, input.Name, input.RepositoryURL, input.DefaultBranch, input.ContainerPort, input.HostPort, input.HealthCheckPath).Scan(&p.ID, &p.Name, &p.RepositoryURL, &p.DefaultBranch, &p.ContainerPort, &p.HostPort, &p.HealthCheckPath, &p.GitHubInstallationID, &p.CreatedAt, &p.UpdatedAt)
 	if err != nil {
 		writeError(w, 500, "database_error", "Could not create project")
 		return
@@ -149,7 +150,7 @@ func (a *API) createProject(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) getProject(w http.ResponseWriter, r *http.Request) {
 	var p Project
-	err := a.db.QueryRow(r.Context(), `SELECT id, name, repository_url, default_branch, container_port, host_port, health_check_path, created_at, updated_at FROM projects WHERE id=$1`, r.PathValue("id")).
+	err := a.db.QueryRow(r.Context(), `SELECT id, name, repository_url, default_branch, container_port, host_port, health_check_path, github_installation_id, created_at, updated_at FROM projects WHERE id=$1`, r.PathValue("id")).
 		Scan(&p.ID, &p.Name, &p.RepositoryURL, &p.DefaultBranch, &p.ContainerPort, &p.HostPort, &p.HealthCheckPath, &p.CreatedAt, &p.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, 404, "not_found", "Project not found")
@@ -175,7 +176,7 @@ func (a *API) updateProject(w http.ResponseWriter, r *http.Request) {
 	err := a.db.QueryRow(r.Context(), `
 		SELECT id, name, repository_url, default_branch, container_port, host_port, health_check_path, created_at, updated_at
 		FROM projects WHERE id=$1
-	`, r.PathValue("id")).Scan(&current.ID, &current.Name, &current.RepositoryURL, &current.DefaultBranch, &current.ContainerPort, &current.HostPort, &current.HealthCheckPath, &current.CreatedAt, &current.UpdatedAt)
+	`, r.PathValue("id")).Scan(&current.ID, &current.Name, &current.RepositoryURL, &current.DefaultBranch, &current.ContainerPort, &current.HostPort, &current.HealthCheckPath, &current.GitHubInstallationID, &current.CreatedAt, &current.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, 404, "not_found", "Project not found")
 		return
@@ -205,8 +206,8 @@ func (a *API) updateProject(w http.ResponseWriter, r *http.Request) {
 		UPDATE projects
 		SET container_port=$2, host_port=$3, health_check_path=$4, updated_at=NOW()
 		WHERE id=$1
-		RETURNING id, name, repository_url, default_branch, container_port, host_port, health_check_path, created_at, updated_at
-	`, current.ID, containerPort, hostPort, healthCheckPath).Scan(&p.ID, &p.Name, &p.RepositoryURL, &p.DefaultBranch, &p.ContainerPort, &p.HostPort, &p.HealthCheckPath, &p.CreatedAt, &p.UpdatedAt)
+		RETURNING id, name, repository_url, default_branch, container_port, host_port, health_check_path, github_installation_id, created_at, updated_at
+	`, current.ID, containerPort, hostPort, healthCheckPath).Scan(&p.ID, &p.Name, &p.RepositoryURL, &p.DefaultBranch, &p.ContainerPort, &p.HostPort, &p.HealthCheckPath, &p.GitHubInstallationID, &p.CreatedAt, &p.UpdatedAt)
 	if err != nil {
 		writeError(w, 500, "database_error", "Could not update project runtime settings")
 		return
