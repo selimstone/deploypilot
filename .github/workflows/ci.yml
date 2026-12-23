@@ -25,6 +25,7 @@ jobs:
       DATABASE_URL: postgres://deploypilot:deploypilot_test_password@localhost:5432/deploypilot_test?sslmode=disable
       ADMIN_API_KEY: ci-only-admin-secret-value-at-least-32-bytes
       AGENT_REGISTRATION_SECRET: ci-only-agent-registration-secret-32bytes
+      POSTGRES_PASSWORD: ci-only-postgres-password-32bytes
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -43,6 +44,8 @@ jobs:
           go build -trimpath ./cmd/agent
       - name: Build Control Plane image
         run: docker build --pull -t deploypilot/control-plane:ci .
+      - name: Validate Docker Compose configuration
+        run: docker compose config --quiet
   dashboard:
     runs-on: ubuntu-latest
     defaults:
