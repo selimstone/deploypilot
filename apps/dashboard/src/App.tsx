@@ -224,6 +224,7 @@ export default function App() {
   const [showAgentRegister, setShowAgentRegister] = useState(false)
   const [editingAgent, setEditingAgent] = useState<Agent | null>(null)
   const [editAgentName, setEditAgentName] = useState('')
+  const [agentRenameError, setAgentRenameError] = useState('')
   const [renamingAgent, setRenamingAgent] = useState(false)
   const [agentName, setAgentName] = useState('deploypilot-vps')
   const [registeredAgent, setRegisteredAgent] = useState<AgentRegistration | null>(null)
@@ -381,6 +382,7 @@ export default function App() {
   function openRenameAgent(agent: Agent) {
     setEditingAgent(agent)
     setEditAgentName(agent.name)
+    setAgentRenameError('')
     setError('')
   }
 
@@ -403,7 +405,7 @@ export default function App() {
       setEditingAgent(null)
       await refresh()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not rename agent')
+      setAgentRenameError(e instanceof Error ? e.message : 'Could not rename agent')
     } finally {
       setRenamingAgent(false)
     }
@@ -1711,6 +1713,7 @@ export default function App() {
                 required
               />
             </label>
+            {agentRenameError && <div className="alert"><span><AlertCircle size={14} /> {agentRenameError}</span></div>}
             <div className="modal-note">
               <ShieldCheck size={15} /> Renaming only updates the label shown in DeployPilot. The agent token and current connection remain unchanged.
             </div>
