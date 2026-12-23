@@ -170,6 +170,18 @@ Project/deployment endpoints require `Authorization: Bearer <ADMIN_API_KEY>`. Ag
 | POST | `/api/v1/agents/tasks/{id}/heartbeat` | Renew lease |
 | POST | `/api/v1/agents/tasks/{id}/result` | Report task result |
 
+## Automated verification
+
+GitHub Actions runs backend race tests against PostgreSQL 17, static analysis, both Go binary builds, the Control Plane Docker image build and the dashboard production build.
+
+The separate [DeployPilot test application](https://github.com/selimstone/deploypilot-test) also has an ephemeral end-to-end workflow. It provisions PostgreSQL on a temporary GitHub-hosted Ubuntu runner, starts the real Control Plane and Agent, builds and runs the test repository with Docker, performs two deployments, queues rollback to the prior healthy container, and verifies the restored `/health` endpoint.
+
+- [Main repository CI](https://github.com/selimstone/deploypilot/actions/workflows/ci.yml)
+- [Successful end-to-end Docker deployment and rollback run](https://github.com/selimstone/deploypilot-test/actions/runs/51427340018)
+- [Test application container smoke checks](https://github.com/selimstone/deploypilot-test/actions/runs/51427340137)
+
+The ephemeral workflow verifies the deployment lifecycle on a temporary runner. It does **not** replace a persistent VPS, public DNS/TLS, firewall configuration, durable storage or a production security review. A separate [persistent live-test workflow](https://github.com/selimstone/deploypilot-test/blob/main/.github/workflows/deploypilot-live-test.yml) is provided for a future hosted Control Plane and Agent.
+
 ## Development checks
 
 ```bash
