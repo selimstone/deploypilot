@@ -1,8 +1,11 @@
 [Unit]
-Description=DeployPilot VPS Agent
-After=network-online.target docker.service
+Description=DeployPilot Agent
+After=network-online.target
 Wants=network-online.target
-Requires=docker.service
+
+# Docker may be provided by Docker Desktop's WSL integration, where no
+# docker.service unit exists inside this distribution. The agent connects
+# to the Docker socket only when a deployment task needs it.
 
 [Service]
 Type=simple
