@@ -1,3 +1,5 @@
+/// <reference types="vite/client" />
+
 import { useEffect, useMemo, useState } from 'react'
 import { Activity, ArrowUpRight, Box, CircleHelp, Clock3, Github, LayoutDashboard, Plus, RefreshCw, Rocket, Server, Settings2, ShieldCheck, Trash2, X } from 'lucide-react'
 
