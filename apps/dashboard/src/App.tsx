@@ -281,9 +281,13 @@ export default function App() {
 
   function saveCredentials() {
     const adminValue = adminKeyDraft.trim()
-    const registrationValue = registrationSecretDraft.trim() || adminValue
+    const registrationValue = registrationSecretDraft.trim()
     if (!adminValue || !registrationValue) {
       setError('Both API credentials are required.')
+      return
+    }
+    if (adminValue === registrationValue) {
+      setError('Admin API key and agent registration secret must be different.')
       return
     }
     window.sessionStorage.setItem('deploypilot.adminKey', adminValue)
@@ -648,7 +652,7 @@ export default function App() {
                   </label>
                   <label className="settings-row" style={{ alignItems: 'stretch', flexDirection: 'column' }}>
                     <strong>Agent registration secret</strong>
-                    <input type="password" autoComplete="off" value={registrationSecretDraft} onChange={e => setRegistrationSecretDraft(e.target.value)} placeholder="Paste AGENT_REGISTRATION_SECRET (or reuse admin key)" />
+                    <input type="password" autoComplete="off" value={registrationSecretDraft} onChange={e => setRegistrationSecretDraft(e.target.value)} placeholder="Paste a different AGENT_REGISTRATION_SECRET" />
                   </label>
                 </div>
                 <div className="settings-footer">
