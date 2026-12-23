@@ -286,6 +286,10 @@ export default function App() {
       setError('Both API credentials are required.')
       return
     }
+    if (adminValue.length < 32 || registrationValue.length < 32) {
+      setError('Both secrets must contain at least 32 characters.')
+      return
+    }
     if (adminValue === registrationValue) {
       setError('Admin API key and agent registration secret must be different.')
       return
