@@ -9,7 +9,19 @@ func(c *Client)Verify(ctx context.Context)error{var v map[string]any;return c.re
 func(c *Client)PollOnce(ctx context.Context)error{var t Task;e:=c.request(ctx,"POST","/api/v1/agents/tasks/claim",map[string]any{},&t);if errors.Is(e,ErrNoTask){return nil};if e!=nil{return e};if t.ID==""{return fmt.Errorf("task response has no id")};if e=c.request(ctx,"POST","/api/v1/agents/tasks/"+t.ID+"/start",map[string]any{},nil);e!=nil{return e}
  taskCtx,cancel:=context.WithCancel(ctx);done:=make(chan struct{});go func(){defer close(done);ticker:=time.NewTicker(20*time.Second);defer ticker.Stop();for{select{case <-taskCtx.Done():return;case <-ticker.C:if e:=c.request(taskCtx,"POST","/api/v1/agents/tasks/"+t.ID+"/heartbeat",map[string]any{},nil);e!=nil&&!errors.Is(e,context.Canceled){slog.Warn("task heartbeat failed","task_id",t.ID,"error",e)}}}}()
  var result map[string]any
- switch t.TaskType{case "agent.ping":result=map[string]any{"message":"pong"};case "deployment.deploy":var p DeploymentTask;if e=json.Unmarshal(t.Payload,&p);e==nil{result,e=c.Deploy(taskCtx,t.ID,p)};case "deployment.rollback":var p RollbackTask;if e=json.Unmarshal(t.Payload,&p);e==nil{result,e=c.Rollback(taskCtx,t.ID,p)};default:e=fmt.Errorf("unsupported task type %q",t.TaskType)}
+ switch t.TaskType{case "agent.ping":result=map[string]any{"message":"pong"};case "deployment.deploy":
+  var p DeploymentTask
+  if e=json.Unmarshal(t.Payload,&p);e==nil{
+   gitToken:=""
+   if p.GitHubInstallationID>0{
+    var credential struct{Token string `json:"token"`;ExpiresAt time.Time `json:"expires_at"`}
+    e=c.request(taskCtx,"POST","/api/v1/agents/tasks/"+t.ID+"/github-token",map[string]any{},&credential)
+    if e==nil{
+     if credential.Token==""{e=fmt.Errorf("Control Plane returned an empty GitHub installation token")}else{gitToken=credential.Token}
+    }
+   }
+   if e==nil{result,e=c.Deploy(taskCtx,t.ID,p,gitToken)}
+  };case "deployment.rollback":var p RollbackTask;if e=json.Unmarshal(t.Payload,&p);e==nil{result,e=c.Rollback(taskCtx,t.ID,p)};default:e=fmt.Errorf("unsupported task type %q",t.TaskType)}
  cancel();<-done
  if e!=nil{submitErr:=c.request(ctx,"POST","/api/v1/agents/tasks/"+t.ID+"/result",map[string]any{"status":"failed","error":e.Error(),"result":map[string]any{}},nil);if submitErr!=nil{return fmt.Errorf("task failed: %v; result submission failed: %w",e,submitErr)};return e}
  return c.request(ctx,"POST","/api/v1/agents/tasks/"+t.ID+"/result",map[string]any{"status":"succeeded","result":result},nil)}
