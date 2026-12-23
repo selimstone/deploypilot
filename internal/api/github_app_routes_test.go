@@ -137,7 +137,7 @@ func TestGitHubAppInstallationAndRepositoryImportRoutes(t *testing.T) {
 	}
 	defer func() {
 		_, _ = db.Exec(context.Background(), "DELETE FROM projects WHERE id=$1", project.ID)
-	}
+	}()
 }
 
 func TestAgentGitHubTokenRouteReturnsShortLivedInstallationToken(t *testing.T) {
