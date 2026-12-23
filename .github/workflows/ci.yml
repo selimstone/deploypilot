@@ -74,6 +74,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: deploypilot-v0.2.0-source
-          path: deploypilot-v0.2.0.zip
+          path: ${{ runner.temp }}/deploypilot-v0.2.0.zip
           if-no-files-found: error
           retention-days: 14
