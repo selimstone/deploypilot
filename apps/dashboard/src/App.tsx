@@ -44,17 +44,58 @@ type Deployment = {
   commit_sha: string
   branch: string
   image_ref?: string
+  container_name?: string
+  public_url?: string
+  error?: string
   status: string
   created_at: string
   updated_at?: string
+  finished_at?: string
+  rollback_of?: string
+}
+
+type Agent = {
+  id: string
+  name: string
+  hostname?: string
+  status: 'active' | 'revoked' | string
+  created_at: string
+  last_seen_at?: string
+  revoked_at?: string
+}
+
+type AgentRegistration = {
+  id: string
+  name: string
+  hostname?: string
+  token: string
+  created_at: string
+}
+
+type DeploymentLog = {
+  id: number
+  level: string
+  message: string
+  created_at: string
 }
 
 type ApiResponse<T> = { data: T }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const adminKey = typeof window !== 'undefined'
+    ? window.sessionStorage.getItem('deploypilot.adminKey') || ''
+    : ''
+  const registrationSecret = typeof window !== 'undefined'
+    ? window.sessionStorage.getItem('deploypilot.registrationSecret') || adminKey
+    : adminKey
   const response = await fetch(`${API}${path}`, {
     ...init,
-    headers: { 'Content-Type': 'application/json', ...init?.headers },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(adminKey ? { Authorization: `Bearer ${adminKey}` } : {}),
+      ...(registrationSecret ? { 'X-Registration-Secret': registrationSecret } : {}),
+      ...init?.headers,
+    },
   })
 
   if (!response.ok) {
@@ -129,9 +170,26 @@ export default function App() {
   const [projectFilter, setProjectFilter] = useState('all')
   const [statusFilter, setStatusFilter] = useState('all')
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
+  const [agents, setAgents] = useState<Agent[]>([])
+  const [adminKey, setAdminKey] = useState(
+    () => typeof window !== 'undefined' ? window.sessionStorage.getItem('deploypilot.adminKey') || '' : '',
+  )
+  const [registrationSecret, setRegistrationSecret] = useState(
+    () => typeof window !== 'undefined' ? window.sessionStorage.getItem('deploypilot.registrationSecret') || '' : '',
+  )
+  const [adminKeyDraft, setAdminKeyDraft] = useState(adminKey)
+  const [registrationSecretDraft, setRegistrationSecretDraft] = useState(registrationSecret)
+  const [showAgentRegister, setShowAgentRegister] = useState(false)
+  const [agentName, setAgentName] = useState('deploypilot-vps')
+  const [registeredAgent, setRegisteredAgent] = useState<AgentRegistration | null>(null)
 
   async function refresh() {
     setError('')
+    if (!window.sessionStorage.getItem('deploypilot.adminKey')) {
+      setLoading(false)
+      setRefreshing(false)
+      return
+    }
     setRefreshing(true)
 
     try {
@@ -151,6 +209,9 @@ export default function App() {
       const deploymentList = all.flat()
       setDeployments(deploymentList)
 
+      const agentResponse = await request<{ agents: Agent[] }>('/api/v1/agents')
+      setAgents(agentResponse.agents || [])
+
       setSelectedDeployment(current =>
         current
           ? deploymentList.find(item => item.id === current.id) || current
@@ -167,7 +228,8 @@ export default function App() {
   }
 
   useEffect(() => {
-    void refresh()
+    if (adminKey) void refresh()
+    else setLoading(false)
   }, [])
 
   const healthy = deployments.filter(d => d.status === 'healthy').length
@@ -212,6 +274,71 @@ export default function App() {
         ),
     [deployments, projectFilter, statusFilter],
   )
+
+  function saveCredentials() {
+    const adminValue = adminKeyDraft.trim()
+    const registrationValue = registrationSecretDraft.trim() || adminValue
+    if (!adminValue || !registrationValue) {
+      setError('Both API credentials are required.')
+      return
+    }
+    window.sessionStorage.setItem('deploypilot.adminKey', adminValue)
+    window.sessionStorage.setItem('deploypilot.registrationSecret', registrationValue)
+    setAdminKey(adminValue)
+    setRegistrationSecret(registrationValue)
+    setError('')
+    void refresh()
+  }
+
+  function clearCredentials() {
+    window.sessionStorage.removeItem('deploypilot.adminKey')
+    window.sessionStorage.removeItem('deploypilot.registrationSecret')
+    setAdminKey('')
+    setRegistrationSecret('')
+    setAdminKeyDraft('')
+    setRegistrationSecretDraft('')
+    setAgents([])
+    setProjects([])
+    setDeployments([])
+    setError('')
+  }
+
+  async function registerAgent(event: React.FormEvent) {
+    event.preventDefault()
+    setError('')
+    try {
+      const created = await request<AgentRegistration>('/api/v1/agents/register', {
+        method: 'POST',
+        body: JSON.stringify({ name: agentName, hostname: '' }),
+      })
+      setRegisteredAgent(created)
+      await refresh()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not register agent')
+    }
+  }
+
+  async function revokeAgent(agent: Agent) {
+    if (!window.confirm(`Revoke access for ${agent.name}? This immediately invalidates its token.`)) return
+    try {
+      await request(`/api/v1/agents/${agent.id}`, { method: 'DELETE' })
+      await refresh()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not revoke agent')
+    }
+  }
+
+  async function rollbackDeployment(deployment: Deployment) {
+    if (!window.confirm('Restore the previous healthy deployment for this project?')) return
+    try {
+      await request(`/api/v1/deployments/${deployment.id}/rollback`, { method: 'POST', body: JSON.stringify({}) })
+      setSelectedDeployment(null)
+      await refresh()
+      setActive('Deployments')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not queue rollback')
+    }
+  }
 
   async function createProject(event: React.FormEvent) {
     event.preventDefault()
@@ -325,7 +452,7 @@ export default function App() {
         <div className="brand">
           <div className="brand-mark"><Rocket size={19} /></div>
           <span>deploy<span className="brand-light">pilot</span></span>
-          <span className="version">0.1</span>
+          <span className="version">0.2</span>
         </div>
 
         <div className="workspace">
@@ -441,78 +568,91 @@ export default function App() {
 {active === 'Servers' ? (
   <div className="servers-page">
     <section className="servers-overview">
-      <div className="servers-overview-icon">
-        <Server size={24} />
-      </div>
+      <div className="servers-overview-icon"><Server size={24} /></div>
       <div className="servers-overview-content">
         <span className="eyebrow">INFRASTRUCTURE MANAGEMENT</span>
-        <h2>Your infrastructure starts here.</h2>
-        <p>
-          Connect your VPS instances to DeployPilot and manage deployments
-          from a single control plane.
-        </p>
-        <span className="tag">AGENT INTEGRATION — PLANNED</span>
+        <h2>Connected deployment agents</h2>
+        <p>Agents connect outbound to the Control Plane, receive leased tasks and report deployment health.</p>
+        <span className="tag">{agents.filter(agent => agent.status === 'active').length} REGISTERED AGENTS</span>
       </div>
       <div className="servers-overview-status">
-        <span className="status status-pending">Not configured</span>
-        <small>0 registered servers</small>
+        <span className={`status ${agents.some(agent => agent.status === 'active' && agent.last_seen_at && Date.now() - new Date(agent.last_seen_at).getTime() < 90000) ? 'status-healthy' : 'status-pending'}`}>
+          {agents.some(agent => agent.status === 'active' && agent.last_seen_at && Date.now() - new Date(agent.last_seen_at).getTime() < 90000) ? 'Agent online' : 'No recent heartbeat'}
+        </span>
+        <small>{agents.filter(agent => agent.status === 'active').length} active registrations</small>
       </div>
     </section>
 
-    <div className="servers-section-heading">
-      <div>
-        <h2>Server infrastructure</h2>
-        <p>Manage connected VPS instances and deployment agents.</p>
+    <section className="panel">
+      <div className="panel-head">
+        <div>
+          <h2>Server infrastructure</h2>
+          <p>Register trusted VPS hosts and revoke their credentials.</p>
+        </div>
+        <button className="primary" onClick={() => { setRegisteredAgent(null); setAgentName('deploypilot-vps'); setShowAgentRegister(true) }}>
+          <Plus size={15} /> Register agent
+        </button>
       </div>
-      <span className="subtle-count">0 SERVERS</span>
-    </div>
-
-    <section className="server-empty">
-      <div className="empty-icon">
-        <Server size={25} />
-      </div>
-      <h2>No servers connected</h2>
-      <p>
-        Your VPS servers will appear here after installing and registering
-        the DeployPilot Agent.
-      </p>
-      <span className="tag">WAITING FOR FIRST SERVER</span>
+      {agents.length === 0 ? (
+        <div className="server-empty">
+          <div className="empty-icon"><Server size={25} /></div>
+          <h2>No agents registered</h2>
+          <p>Register an agent, install its Go binary on a VPS with Docker and Git, then run it with the one-time token.</p>
+        </div>
+      ) : (
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>AGENT</th><th>STATUS</th><th>LAST SEEN</th><th>REGISTERED</th><th /></tr></thead>
+            <tbody>
+              {agents.map(agent => {
+                const online = agent.status === 'active' && !!agent.last_seen_at && Date.now() - new Date(agent.last_seen_at).getTime() < 90000
+                return (
+                  <tr key={agent.id}>
+                    <td><div className="deployment-cell"><strong>{agent.name}</strong><code>{agent.hostname || agent.id}</code></div></td>
+                    <td><span className={`status ${online ? 'status-healthy' : agent.status === 'revoked' ? 'status-failed' : 'status-pending'}`}>{agent.status === 'revoked' ? 'revoked' : online ? 'online' : 'offline'}</span></td>
+                    <td className="muted-cell">{agent.last_seen_at ? timeAgo(agent.last_seen_at) : 'Never connected'}</td>
+                    <td className="muted-cell">{formatDate(agent.created_at)}</td>
+                    <td>{agent.status === 'active' && <button className="row-action" title="Revoke agent" onClick={() => void revokeAgent(agent)}><Trash2 size={15} /></button>}</td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
     </section>
-
     <div className="server-feature-grid">
-      <article className="server-feature">
-        <div className="server-feature-icon"><ShieldCheck size={19} /></div>
-        <h3>Secure agent connection</h3>
-        <p>
-          Agents establish outbound HTTPS connections to the Control Plane.
-          No public inbound agent port is required.
-        </p>
-        <span>SECURITY</span>
-      </article>
-
-      <article className="server-feature">
-        <div className="server-feature-icon"><Activity size={19} /></div>
-        <h3>Health monitoring</h3>
-        <p>
-          Monitor agent connectivity, server health and deployment status
-          from your workspace.
-        </p>
-        <span>MONITORING</span>
-      </article>
-
-      <article className="server-feature">
-        <div className="server-feature-icon"><Rocket size={19} /></div>
-        <h3>Automated deployments</h3>
-        <p>
-          Receive deployment instructions and run application containers
-          through the DeployPilot Agent.
-        </p>
-        <span>DEPLOYMENT</span>
-      </article>
+      <article className="server-feature"><div className="server-feature-icon"><ShieldCheck size={19} /></div><h3>Outbound authentication</h3><p>One-time generated agent tokens are stored as SHA-256 hashes. Revoking an agent invalidates its token immediately.</p><span>SECURITY</span></article>
+      <article className="server-feature"><div className="server-feature-icon"><Activity size={19} /></div><h3>Task leases</h3><p>Agents claim queued tasks using short leases and renew them while a build or deployment is running.</p><span>ORCHESTRATION</span></article>
+      <article className="server-feature"><div className="server-feature-icon"><Rocket size={19} /></div><h3>Docker deployment</h3><p>Trusted public GitHub repositories are built from their exact commit and health-checked before the new container is accepted.</p><span>DEPLOYMENT</span></article>
     </div>
   </div>
-            ) : active === 'Settings' ? (
+  ) : active === 'Settings' ? (
             <div className="settings-page">
+              <section className="panel settings-panel">
+                <div className="panel-head">
+                  <div>
+                    <h2>API security</h2>
+                    <p>Credentials are kept in this browser session and are not bundled into the dashboard build.</p>
+                  </div>
+                  <ShieldCheck size={17} className="muted-icon" />
+                </div>
+                <div className="settings-list">
+                  <label className="settings-row" style={{ alignItems: 'stretch', flexDirection: 'column' }}>
+                    <strong>Admin API key</strong>
+                    <input type="password" autoComplete="off" value={adminKeyDraft} onChange={e => setAdminKeyDraft(e.target.value)} placeholder="Paste ADMIN_API_KEY" />
+                  </label>
+                  <label className="settings-row" style={{ alignItems: 'stretch', flexDirection: 'column' }}>
+                    <strong>Agent registration secret</strong>
+                    <input type="password" autoComplete="off" value={registrationSecretDraft} onChange={e => setRegistrationSecretDraft(e.target.value)} placeholder="Paste AGENT_REGISTRATION_SECRET (or reuse admin key)" />
+                  </label>
+                </div>
+                <div className="settings-footer">
+                  <button className="primary" type="button" onClick={saveCredentials}>Save credentials & connect</button>
+                  <button className="secondary" type="button" onClick={clearCredentials}>Clear session credentials</button>
+                  <span className="tag">{adminKey ? 'SESSION CONNECTED' : 'NOT CONNECTED'}</span>
+                </div>
+              </section>
               <section className="panel settings-panel">
                 <div className="panel-head">
                   <div>
@@ -635,7 +775,7 @@ export default function App() {
                       <strong>Version</strong>
                       <span>Current application release</span>
                     </div>
-                    <strong className="settings-value">0.1.0</strong>
+                    <strong className="settings-value">0.2.0</strong>
                   </div>
 
                   <div className="settings-row">
@@ -665,10 +805,7 @@ export default function App() {
                 <div className="settings-notice">
                   <ShieldCheck size={16} />
                   <p>
-                    Workspace management, user accounts, authentication and
-                    persistent preferences will be introduced in future
-                    releases. This version displays configuration information
-                    without pretending those features are already available.
+                    Admin API access is protected by a bearer key. Agent credentials are issued once, stored only as hashes by the Control Plane, and may be revoked from the Servers page. Credentials entered here remain in this browser session only.
                   </p>
                 </div>
               </section>
@@ -897,7 +1034,7 @@ export default function App() {
           )}
 
           <footer>
-            DEPLOYPILOT <span>·</span> SELF-HOSTED DEPLOYMENT PLATFORM <span>·</span> V0.1.0
+            DEPLOYPILOT <span>·</span> SELF-HOSTED DEPLOYMENT PLATFORM <span>·</span> V0.2.0
           </footer>
         </div>
       </main>
@@ -959,7 +1096,7 @@ export default function App() {
 
             <div className="modal-note">
               <Github size={15} />
-              v0.1 stores the repository reference. OAuth and webhook automation are planned.
+              v0.2 supports public HTTPS GitHub repositories. A connected agent with Git and Docker must be online before deployment.
             </div>
 
             <div className="modal-actions">
@@ -1044,7 +1181,7 @@ export default function App() {
 
             <div className="modal-note">
               <GitCommit size={15} />
-              This creates a pending deployment record. Automated builds and server deployment are not enabled yet.
+              This queues a Docker build and deployment on a recently connected agent. The repository must be public and contain a root Dockerfile.
             </div>
 
             <div className="modal-actions">
@@ -1063,12 +1200,45 @@ export default function App() {
         </div>
       )}
 
+
+      {showAgentRegister && (
+        <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget && !registeredAgent) setShowAgentRegister(false) }}>
+          <section className="modal">
+            <div className="modal-head">
+              <div><div className="eyebrow">NEW INFRASTRUCTURE</div><h2>{registeredAgent ? 'Agent token created' : 'Register VPS agent'}</h2></div>
+              <button type="button" className="icon-btn" onClick={() => { setShowAgentRegister(false); setRegisteredAgent(null) }}><X size={17} /></button>
+            </div>
+            {registeredAgent ? (
+              <>
+                <div className="alert"><span><ShieldCheck size={15} /> This token is shown once. Copy it now; it cannot be retrieved later.</span></div>
+                <label>Agent token<input readOnly type="password" value={registeredAgent.token} onFocus={e => e.currentTarget.select()} /></label>
+                <div className="modal-actions">
+                  <button type="button" className="secondary" onClick={() => void navigator.clipboard.writeText(registeredAgent.token)}><Copy size={14} /> Copy token</button>
+                  <button type="button" className="primary" onClick={() => { setRegisteredAgent(null); setShowAgentRegister(false); setActive('Servers') }}>I saved the token</button>
+                </div>
+                <div className="modal-note">Build the agent with <code>go build -o deploypilot-agent ./cmd/agent</code>. On the VPS set CONTROL_PLANE_URL, AGENT_TOKEN and AGENT_PUBLIC_HOST. See the README for the systemd setup.</div>
+              </>
+            ) : (
+              <form onSubmit={registerAgent}>
+                <label>Agent name<input autoFocus value={agentName} onChange={e => setAgentName(e.target.value)} maxLength={120} required /></label>
+                <div className="modal-note">A strong one-time token will be generated. The agent must run on a VPS you control and its Docker daemon access is root-equivalent.</div>
+                <div className="modal-actions">
+                  <button type="button" className="secondary" onClick={() => setShowAgentRegister(false)}>Cancel</button>
+                  <button className="primary" disabled={!adminKey || !registrationSecret}>Register agent</button>
+                </div>
+              </form>
+            )}
+          </section>
+        </div>
+      )}
+
       {selectedDeployment && (
         <DeploymentDetails
           deployment={selectedDeployment}
           project={projects.find(p => p.id === selectedDeployment.project_id)}
           copied={copied}
           onCopy={() => void copyCommit(selectedDeployment.commit_sha)}
+          onRollback={() => void rollbackDeployment(selectedDeployment)}
           onClose={() => {
             setSelectedDeployment(null)
             setCopied(false)
@@ -1107,14 +1277,25 @@ function DeploymentDetails({
   project,
   copied,
   onCopy,
+  onRollback,
   onClose,
 }: {
   deployment: Deployment
   project?: Project
   copied: boolean
   onCopy: () => void
+  onRollback: () => void
   onClose: () => void
 }) {
+  const [logs, setLogs] = useState<DeploymentLog[]>([])
+  useEffect(() => {
+    let current = true
+    request<{ data: DeploymentLog[] }>(`/api/v1/deployments/${deployment.id}/logs`)
+      .then(response => { if (current) setLogs(response.data || []) })
+      .catch(() => { if (current) setLogs([]) })
+    return () => { current = false }
+  }, [deployment.id])
+
   const commitUrl = getGitHubCommitUrl(
     project?.repository_url,
     deployment.commit_sha,
@@ -1244,22 +1425,33 @@ function DeploymentDetails({
 
           <div className="detail-row">
             <span>Image reference</span>
-            <code className="image-reference">
-              {deployment.image_ref || 'Not assigned yet'}
-            </code>
+            <code className="image-reference">{deployment.image_ref || 'Waiting for build'}</code>
+          </div>
+          {deployment.public_url && (
+            <div className="detail-row">
+              <span>Application URL</span>
+              <a href={deployment.public_url} target="_blank" rel="noreferrer">{deployment.public_url} <ExternalLink size={12} /></a>
+            </div>
+          )}
+          {deployment.error && <div className="alert"><span><AlertCircle size={14} /> {deployment.error}</span></div>}
+        </div>
+
+        <div className="details-section">
+          <div className="details-section-title">BUILD & DEPLOYMENT LOGS</div>
+          <div className="deployment-logs">
+            {logs.length === 0 ? <span className="muted-cell">No log events have been reported yet.</span> : logs.map(log => (
+              <div className="deployment-log" key={log.id}>
+                <span className={`log-level log-${log.level}`}>{log.level}</span>
+                <time>{new Date(log.created_at).toLocaleTimeString()}</time>
+                <span>{log.message}</span>
+              </div>
+            ))}
           </div>
         </div>
 
-        <div className="details-note">
-          <Activity size={15} />
-          This view displays the deployment record stored by the Control Plane.
-          Build logs and status history are not available in this version.
-        </div>
-
         <div className="modal-actions">
-          <button className="secondary" onClick={onClose}>
-            Close
-          </button>
+          {deployment.status === 'healthy' && <button className="secondary" onClick={onRollback}><RefreshCw size={14} /> Roll back</button>}
+          <button className="secondary" onClick={onClose}>Close</button>
         </div>
       </section>
     </div>
