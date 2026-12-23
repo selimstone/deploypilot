@@ -10,6 +10,7 @@ import {
   Github,
   LayoutDashboard,
   Plus,
+  Pencil,
   RefreshCw,
   Rocket,
   Search,
@@ -371,6 +372,21 @@ export default function App() {
       await refresh()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not register agent')
+    }
+  }
+
+  async function renameAgent(agent: Agent) {
+    const nextName = window.prompt(`Rename agent "${agent.name}"`, agent.name)
+    if (nextName === null || !nextName.trim() || nextName.trim() === agent.name) return
+
+    try {
+      await request(`/api/v1/agents/${agent.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ name: nextName.trim() }),
+      })
+      await refresh()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not rename agent')
     }
   }
 
@@ -792,7 +808,14 @@ export default function App() {
                     <td><span className={`status ${online ? 'status-healthy' : agent.status === 'revoked' ? 'status-failed' : 'status-pending'}`}>{agent.status === 'revoked' ? 'revoked' : online ? 'online' : 'offline'}</span></td>
                     <td className="muted-cell">{agent.last_seen_at ? timeAgo(agent.last_seen_at) : 'Never connected'}</td>
                     <td className="muted-cell">{formatDate(agent.created_at)}</td>
-                    <td>{agent.status === 'active' && <button className="row-action" title="Revoke agent" onClick={() => void revokeAgent(agent)}><Trash2 size={15} /></button>}</td>
+                    <td>
+                      {agent.status === 'active' && (
+                        <>
+                          <button className="row-action" title="Rename agent" onClick={() => void renameAgent(agent)}><Pencil size={15} /></button>
+                          <button className="row-action" title="Revoke agent" onClick={() => void revokeAgent(agent)}><Trash2 size={15} /></button>
+                        </>
+                      )}
+                    </td>
                   </tr>
                 )
               })}
