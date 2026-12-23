@@ -32,7 +32,7 @@ jobs:
           go-version-file: go.mod
           cache: true
       - name: Format Go sources
-        run: gofmt -w cmd internal
+        run: gofmt -w $(find cmd internal -type f -name '*.go')
       - name: Unit and migration tests
         run: go test -race ./...
       - name: Static analysis
