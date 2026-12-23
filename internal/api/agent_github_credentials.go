@@ -15,10 +15,10 @@ import (
 
 type agentGitHubCredentialRoutes struct {
 	db  *pgxpool.Pool
-	app *githubapp.Client
+	app GitHubAppService
 }
 
-func WithAgentGitHubCredentialRoutes(db *pgxpool.Pool, app *githubapp.Client, next http.Handler) http.Handler {
+func WithAgentGitHubCredentialRoutes(db *pgxpool.Pool, app GitHubAppService, next http.Handler) http.Handler {
 	routes := agentGitHubCredentialRoutes{db: db, app: app}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
