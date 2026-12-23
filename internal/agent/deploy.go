@@ -24,6 +24,7 @@ type DeploymentTask struct {
  ContainerPort int `json:"container_port"`
  HostPort int `json:"host_port"`
  HealthCheckPath string `json:"health_check_path"`
+ GitHubInstallationID int64 `json:"github_installation_id"`
  ImageRef string `json:"image_ref"`
 }
 type RollbackTask struct {
@@ -43,9 +44,12 @@ var (
  containerRE = regexp.MustCompile("^dp-[a-f0-9]{12}$")
 )
 
-func (c *Client) Deploy(ctx context.Context, taskID string, p DeploymentTask) (map[string]any, error) {
+func (c *Client) Deploy(ctx context.Context, taskID string, p DeploymentTask, gitToken string) (map[string]any, error) {
  if !idRE.MatchString(p.ProjectID) || !idRE.MatchString(p.DeploymentID) || !shaRE.MatchString(p.CommitSHA) || !validRepo(p.RepositoryURL) || !imageRE.MatchString(p.ImageRef) || p.ContainerPort < 1 || p.ContainerPort > 65535 || p.HostPort < 0 || p.HostPort > 65535 || !strings.HasPrefix(p.HealthCheckPath, "/") || strings.Contains(p.HealthCheckPath, "..") {
   return nil, fmt.Errorf("invalid deployment task configuration")
+ }
+ if p.GitHubInstallationID < 0 || (p.GitHubInstallationID > 0 && !validGitHubToken(gitToken)) || (p.GitHubInstallationID == 0 && gitToken != "") {
+  return nil, fmt.Errorf("invalid GitHub installation credential for deployment")
  }
  c.event(ctx, taskID, "", "info", "Preparing source checkout")
  dir, err := os.MkdirTemp(c.cfg.WorkDir, "deploypilot-")
@@ -53,8 +57,40 @@ func (c *Client) Deploy(ctx context.Context, taskID string, p DeploymentTask) (m
  defer os.RemoveAll(dir)
  taskCtx, cancel := context.WithTimeout(ctx, 25*time.Minute)
  defer cancel()
- if out, err := run(taskCtx, "", "git", "clone", "--depth=1", p.RepositoryURL, dir); err != nil { return nil, cmdErr("git clone", out, err) }
- if out, err := run(taskCtx, dir, "git", "fetch", "--depth=1", "origin", p.CommitSHA); err != nil { return nil, cmdErr("git fetch", out, err) }
+
+ gitAuthDir := ""
+ gitEnv := []string{"GIT_TERMINAL_PROMPT=0"}
+ if gitToken != "" {
+  gitAuthDir, err = os.MkdirTemp(c.cfg.WorkDir, "deploypilot-git-auth-")
+  if err != nil { return nil, fmt.Errorf("create temporary Git credential directory: %w", err) }
+  defer os.RemoveAll(gitAuthDir)
+  if err := os.Chmod(gitAuthDir, 0o700); err != nil { return nil, fmt.Errorf("secure temporary Git credential directory: %w", err) }
+  credentials := "https://x-access-token:" + gitToken + "@github.com\\n"
+  credentialsPath := filepath.Join(gitAuthDir, ".git-credentials")
+  if err := os.WriteFile(credentialsPath, []byte(credentials), 0o600); err != nil {
+   return nil, fmt.Errorf("write temporary Git credentials: %w", err)
+  }
+  gitEnv = append(gitEnv,
+   "HOME="+gitAuthDir,
+   "GIT_CONFIG_NOSYSTEM=1",
+   "GIT_CONFIG_COUNT=1",
+   "GIT_CONFIG_KEY_0=credential.helper",
+   "GIT_CONFIG_VALUE_0=store",
+  )
+ }
+
+ if out, err := runWithEnv(taskCtx, "", gitEnv, "git", "clone", "--depth=1", p.RepositoryURL, dir); err != nil {
+  return nil, cmdErr("git clone", out, err)
+ }
+ if out, err := runWithEnv(taskCtx, dir, gitEnv, "git", "fetch", "--depth=1", "origin", p.CommitSHA); err != nil {
+  return nil, cmdErr("git fetch", out, err)
+ }
+ if gitAuthDir != "" {
+  if err := os.RemoveAll(gitAuthDir); err != nil {
+   return nil, fmt.Errorf("remove temporary Git credentials: %w", err)
+  }
+  gitAuthDir = ""
+ }
  if out, err := run(taskCtx, dir, "git", "checkout", "--detach", p.CommitSHA); err != nil { return nil, cmdErr("git checkout", out, err) }
  if st, err := os.Stat(filepath.Join(dir, "Dockerfile")); err != nil || st.IsDir() { return nil, fmt.Errorf("repository root Dockerfile is required") }
  c.event(taskCtx, taskID, "", "info", "Building Docker image")
@@ -101,11 +137,43 @@ func (c *Client) Rollback(ctx context.Context, taskID string, p RollbackTask) (m
 }
 
 func run(ctx context.Context, dir, name string, args ...string) ([]byte, error) {
+ return runWithEnv(ctx, dir, nil, name, args...)
+}
+
+func runWithEnv(ctx context.Context, dir string, extraEnv []string, name string, args ...string) ([]byte, error) {
  cmd := exec.CommandContext(ctx, name, args...)
  if dir != "" { cmd.Dir = dir }
+ if len(extraEnv) > 0 {
+  overrides := make(map[string]string, len(extraEnv))
+  for _, entry := range extraEnv {
+   key, value, ok := strings.Cut(entry, "=")
+   if ok && key != "" { overrides[key] = value }
+  }
+  env := make([]string, 0, len(os.Environ())+len(overrides))
+  for _, entry := range os.Environ() {
+   key, _, ok := strings.Cut(entry, "=")
+   if ok {
+    if _, replace := overrides[key]; replace { continue }
+   }
+   env = append(env, entry)
+  }
+  for key, value := range overrides { env = append(env, key+"="+value) }
+  cmd.Env = env
+ }
  out, err := cmd.CombinedOutput()
  if len(out) > 24000 { out = out[len(out)-24000:] }
  return out, err
+}
+
+func validGitHubToken(token string) bool {
+ if len(token) < 20 || len(token) > 512 { return false }
+ for _, ch := range token {
+  if !(ch >= 'a' && ch <= 'z') && !(ch >= 'A' && ch <= 'Z') &&
+   !(ch >= '0' && ch <= '9') && ch != '_' && ch != '-' {
+   return false
+  }
+ }
+ return true
 }
 func cmdErr(name string, out []byte, err error) error { return fmt.Errorf("%s: %w: %s", name, err, strings.TrimSpace(string(out))) }
 func projectContainers(ctx context.Context, id string) ([]string, error) {
