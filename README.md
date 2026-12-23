@@ -2,21 +2,45 @@
 
 **A self-hosted deployment control plane built with Go.**
 
-DeployPilot is an early-stage project for managing application projects and tracking deployment lifecycle records from a single control plane. The v0.1 release establishes the backend, PostgreSQL persistence, and a React dashboard foundation.
+DeployPilot is an early-stage self-hosted deployment platform designed to manage application projects and automate deployments through a centralized control plane.
 
-> **v0.1 scope:** project registry and deployment record management are implemented. Automated builds, GitHub OAuth/webhooks, VPS agents, container rollout, health-based rollback, and production secrets management are not implemented yet.
+The project combines a Go backend, PostgreSQL persistence, and a React + TypeScript dashboard.
+
+> **Current development status:** The initial frontend implementation is complete. Backend infrastructure for automated deployments, VPS agent communication, and build orchestration is actively under development.
+
+## Project Status
+
+| Component | Status |
+|---|---|
+| React Dashboard | Complete |
+| Projects Management | Implemented |
+| Deployments Management | Implemented |
+| Servers Dashboard | Initial UI complete |
+| Settings Dashboard | Initial UI complete |
+| Go Control Plane | Implemented |
+| PostgreSQL Persistence | Implemented |
+| VPS Agent | Planned |
+| Automated Build System | In Progress |
+| Docker Deployment Engine | Planned |
+| Automatic Rollback | Planned |
 
 ## Features
 
+### Frontend
+- Dark, responsive dashboard
+- Project creation, listing, and management
+- Deployment history and status tracking
+- Server management interface
+- Settings interface
+- API integration with the Go control plane
+
+### Backend
 - Go HTTP control plane
 - PostgreSQL persistence with embedded, versioned SQL migrations
 - Project create, list, detail, and delete endpoints
 - Deployment record creation and listing
 - Validated deployment status transitions
 - Health and readiness endpoints
-- React + TypeScript dashboard
-- Docker Compose development environment
-- GitHub Actions CI
 
 ## Architecture
 
@@ -30,6 +54,10 @@ Go Control Plane ---- PostgreSQL
       +-- Project API
       +-- Deployment API
       +-- Lifecycle validation
+      |
+      +-- [Planned] Agent Communication
+      +-- [Planned] Build Orchestration
+      +-- [Planned] Deployment Engine
 ```
 
 ## Requirements
@@ -38,7 +66,7 @@ Go Control Plane ---- PostgreSQL
 - Docker Desktop with Docker Compose
 - Node.js 22+ (for the dashboard)
 
-## Quick start
+## Quick Start
 
 ### 1. Start PostgreSQL
 
@@ -47,6 +75,7 @@ docker compose up -d postgres
 ```
 
 The default local database is:
+
 - Database: `deploypilot`
 - User: `deploypilot`
 - Password: `deploypilot_dev_password`
@@ -61,9 +90,11 @@ go mod download
 go run ./cmd/control-plane
 ```
 
-The server starts at `http://localhost:8080`. Database migrations are applied automatically at startup.
+The server starts at `http://localhost:8080`.
 
-### 3. Run the dashboard
+Database migrations are applied automatically at startup.
+
+### 3. Run the Dashboard
 
 In a second terminal:
 
@@ -75,7 +106,7 @@ npm run dev
 
 Open `http://localhost:5173`.
 
-### Run the full backend stack in Docker
+### Run the Full Backend Stack in Docker
 
 ```powershell
 docker compose up --build -d
@@ -97,7 +128,7 @@ The API will be available at `http://localhost:8080`.
 | POST | `/api/v1/projects/{id}/deployments` | Create deployment record |
 | PATCH | `/api/v1/deployments/{id}/status` | Change deployment status |
 
-### Create a project
+### Create a Project
 
 ```json
 {
@@ -107,7 +138,7 @@ The API will be available at `http://localhost:8080`.
 }
 ```
 
-### Create a deployment record
+### Create a Deployment Record
 
 ```json
 {
@@ -118,21 +149,27 @@ The API will be available at `http://localhost:8080`.
 
 New deployment records start in `pending`. Status changes are validated by the lifecycle state machine.
 
-## Deployment lifecycle
+**Note:** Creating a deployment record does not yet trigger an actual build or container deployment.
+
+## Deployment Lifecycle
 
 ```text
 pending -> queued -> building -> built -> deploying -> healthy
-    |         |         |        |          |
-    +---------+---------+--------+----------+--> failed
-                                                |
-                                                v
-                                          rolling_back
-                                                |
-                                                v
-                                           rolled_back
+   |         |         |        |          |
+   +---------+---------+--------+----------+--> failed
+                                               |
+                                               v
+                                         rolling_back
+                                               |
+                                               v
+                                          rolled_back
 ```
 
-## Development checks
+The lifecycle state machine validates status transitions. Automated execution and health-based rollback are planned backend capabilities.
+
+## Development Checks
+
+Backend:
 
 ```powershell
 gofmt -w cmd internal
@@ -149,19 +186,22 @@ npm install
 npm run build
 ```
 
-## Security notes
+## Security Notes
 
-- The default database password is for local development only. Set a strong `POSTGRES_PASSWORD` before exposing services.
+- The default database password is for local development only.
 - This release does not execute repository code or arbitrary shell commands.
-- Do not expose the API publicly without adding authentication, authorization, TLS termination, rate limiting, and production secret management.
-- GitHub repository URLs are stored as metadata; no OAuth connection or webhook verification is included in v0.1.
+- Do not expose the API publicly without authentication, authorization, TLS termination, rate limiting, and production secret management.
+- GitHub repository URLs are stored as metadata; OAuth and webhook verification are not yet implemented.
 
 ## Roadmap
 
 - [ ] GitHub App authentication and signed webhook processing
-- [ ] Isolated build workers and OCI image publishing
-- [ ] VPS agent registration and secure task delivery
-- [ ] Container deployment and health checks
+- [ ] VPS agent registration and authentication
+- [ ] Secure agent-to-control-plane communication
+- [ ] Isolated build workers
+- [ ] OCI image building and publishing
+- [ ] Docker-based container deployment
+- [ ] Deployment health checks
 - [ ] Automated rollback to the last healthy release
 - [ ] Environment variables and encrypted secrets
 - [ ] Live logs and server monitoring
