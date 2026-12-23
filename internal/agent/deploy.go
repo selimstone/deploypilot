@@ -2,6 +2,7 @@ package agent
 
 import (
  "context"
+ "errors"
  "fmt"
  "io"
  "net"
@@ -99,7 +100,9 @@ func (c *Client) Deploy(ctx context.Context, taskID string, p DeploymentTask, gi
  old, err := projectContainers(taskCtx, p.ProjectID)
  if err != nil { return nil, err }
  if err = stop(taskCtx, old); err != nil {
-  _ = start(taskCtx, old)
+  if restoreErr := restartContainers(old); restoreErr != nil {
+   return nil, errors.Join(err, fmt.Errorf("restart previous containers: %w", restoreErr))
+  }
   return nil, err
  }
  name := "dp-" + strings.ReplaceAll(p.DeploymentID, "-", "")[:12]
@@ -107,10 +110,31 @@ func (c *Client) Deploy(ctx context.Context, taskID string, p DeploymentTask, gi
  c.event(taskCtx, taskID, "deploying", "info", "Replacing project container")
  if p.HostPort == 0 { args = append(args, "-p", fmt.Sprintf("0.0.0.0::%d", p.ContainerPort)) } else { args = append(args, "-p", fmt.Sprintf("0.0.0.0:%d:%d", p.HostPort, p.ContainerPort)) }
  args = append(args, p.ImageRef)
- if out, err := run(taskCtx, "", "docker", args...); err != nil { _ = start(taskCtx, old); return nil, cmdErr("docker run", out, err) }
+ if out, err := run(taskCtx, "", "docker", args...); err != nil {
+  deployErr := cmdErr("docker run", out, err)
+  if restoreErr := restartContainers(old); restoreErr != nil {
+   return nil, errors.Join(deployErr, fmt.Errorf("restart previous containers: %w", restoreErr))
+  }
+  return nil, deployErr
+ }
  port := p.HostPort
- if port == 0 { port, err = getPort(taskCtx, name, p.ContainerPort); if err != nil { restore(taskCtx, name, old); return nil, err } }
- if err = health(taskCtx, port, p.HealthCheckPath, 90*time.Second); err != nil { restore(taskCtx, name, old); return nil, fmt.Errorf("health check failed; previous container restarted: %w", err) }
+ if port == 0 {
+  port, err = getPort(taskCtx, name, p.ContainerPort)
+  if err != nil {
+   cleanupErr := restore(name, old)
+   if cleanupErr != nil {
+    return nil, errors.Join(err, fmt.Errorf("deployment cleanup failed: %w", cleanupErr))
+   }
+   return nil, err
+  }
+ }
+ if err = health(taskCtx, port, p.HealthCheckPath, 90*time.Second); err != nil {
+  cleanupErr := restore(name, old)
+  if cleanupErr != nil {
+   return nil, errors.Join(fmt.Errorf("health check failed: %w", err), fmt.Errorf("deployment cleanup failed: %w", cleanupErr))
+  }
+  return nil, fmt.Errorf("health check failed; previous container restarted: %w", err)
+ }
  public := publicURL(c.cfg.PublicHost, port)
  c.event(taskCtx, taskID, "deploying", "info", "Health check passed; application is available at " + public)
  return map[string]any{"image_ref": p.ImageRef, "container_name": name, "public_url": public}, nil
@@ -124,13 +148,34 @@ func (c *Client) Rollback(ctx context.Context, taskID string, p RollbackTask) (m
  current, err := projectContainers(ctx, p.ProjectID)
  if err != nil { return nil, err }
  if err = stop(ctx, current); err != nil {
-  _ = start(ctx, current)
+  if restoreErr := restartContainers(current); restoreErr != nil {
+   return nil, errors.Join(err, fmt.Errorf("restart current containers: %w", restoreErr))
+  }
   return nil, err
  }
- if out, err := run(ctx, "", "docker", "start", p.TargetContainerName); err != nil { _ = start(ctx, current); return nil, cmdErr("docker start rollback target", out, err) }
+ if out, err := run(ctx, "", "docker", "start", p.TargetContainerName); err != nil {
+  rollbackErr := cmdErr("docker start rollback target", out, err)
+  if restoreErr := recoverRollback(p.TargetContainerName, current); restoreErr != nil {
+   return nil, errors.Join(rollbackErr, fmt.Errorf("restart current containers: %w", restoreErr))
+  }
+  return nil, rollbackErr
+ }
  port := p.HostPort
- if port == 0 { port, err = getPort(ctx, p.TargetContainerName, p.ContainerPort); if err != nil { _, _ = run(ctx, "", "docker", "stop", p.TargetContainerName); _ = start(ctx, current); return nil, err } }
- if err = health(ctx, port, p.HealthCheckPath, 60*time.Second); err != nil { _, _ = run(ctx, "", "docker", "stop", p.TargetContainerName); _ = start(ctx, current); return nil, err }
+ if port == 0 {
+  port, err = getPort(ctx, p.TargetContainerName, p.ContainerPort)
+  if err != nil {
+   if restoreErr := recoverRollback(p.TargetContainerName, current); restoreErr != nil {
+    return nil, errors.Join(err, fmt.Errorf("restore active deployment: %w", restoreErr))
+   }
+   return nil, err
+  }
+ }
+ if err = health(ctx, port, p.HealthCheckPath, 60*time.Second); err != nil {
+  if restoreErr := recoverRollback(p.TargetContainerName, current); restoreErr != nil {
+   return nil, errors.Join(err, fmt.Errorf("restore active deployment: %w", restoreErr))
+  }
+  return nil, err
+ }
  public := publicURL(c.cfg.PublicHost, port)
  c.event(ctx, taskID, "rolling_back", "info", "Previous container passed health check")
  return map[string]any{"image_ref": p.TargetImageRef, "container_name": p.TargetContainerName, "public_url": public}, nil
@@ -193,7 +238,33 @@ func projectContainers(ctx context.Context, id string) ([]string, error) {
 }
 func stop(ctx context.Context, ids []string) error { for _, id := range ids { if out, err := run(ctx, "", "docker", "stop", "--time", "10", id); err != nil { return cmdErr("docker stop", out, err) } }; return nil }
 func start(ctx context.Context, ids []string) error { for _, id := range ids { if out, err := run(ctx, "", "docker", "start", id); err != nil { return cmdErr("docker start", out, err) } }; return nil }
-func restore(ctx context.Context, name string, old []string) { _, _ = run(ctx, "", "docker", "stop", name); _, _ = run(ctx, "", "docker", "rm", name); _ = start(ctx, old) }
+// Cleanup uses an independent bounded context so a canceled or expired deployment
+// task cannot prevent recovery of the previously running containers.
+func restartContainers(ids []string) error {
+ ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+ defer cancel()
+ return start(ctx, ids)
+}
+
+func restore(name string, old []string) error {
+ ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+ defer cancel()
+ var cleanupErr error
+ if out, err := run(ctx, "", "docker", "rm", "-f", name); err != nil {
+  cleanupErr = errors.Join(cleanupErr, cmdErr("docker remove failed deployment container", out, err))
+ }
+ if err := start(ctx, old); err != nil {
+  cleanupErr = errors.Join(cleanupErr, fmt.Errorf("restart previous containers: %w", err))
+ }
+ return cleanupErr
+}
+
+func recoverRollback(target string, current []string) error {
+ ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+ defer cancel()
+ _, _ = run(ctx, "", "docker", "stop", target)
+ return start(ctx, current)
+}
 func getPort(ctx context.Context, name string, containerPort int) (int, error) {
  out, err := run(ctx, "", "docker", "port", name, fmt.Sprintf("%d/tcp", containerPort))
  if err != nil { return 0, cmdErr("docker port", out, err) }
