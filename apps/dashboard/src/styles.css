@@ -2531,3 +2531,134 @@ button:active:not(:disabled) {
   .deployment-log { grid-template-columns: 48px 1fr; }
   .deployment-log > span:last-child { grid-column: 1 / -1; }
 }
+
+
+/* =========================================
+   AGENT RENAME DIALOG + DASHBOARD POLISH
+   ========================================= */
+
+.agent-rename-modal {
+  width: min(100%, 460px);
+}
+
+.agent-rename-modal .modal-head {
+  align-items: flex-start;
+}
+
+.agent-rename-modal .modal-subtitle {
+  max-width: 340px;
+  margin: 7px 0 0;
+  color: #8290a6;
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+.agent-rename-modal label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 18px 0 14px;
+  color: #cbd6e9;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.agent-rename-modal input {
+  width: 100%;
+  min-height: 42px;
+  padding: 0 12px;
+  color: var(--text-primary);
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  outline: none;
+  transition: border-color .18s ease, box-shadow .18s ease;
+}
+
+.agent-rename-modal input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(130, 156, 255, .12);
+}
+
+.agent-rename-modal .modal-note {
+  align-items: flex-start;
+  line-height: 1.65;
+}
+
+.agent-rename-modal .modal-note svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.dashboard-grid .panel,
+.dashboard-bottom-grid .panel {
+  min-height: 100%;
+}
+
+.metric {
+  transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease;
+}
+
+.metric:hover {
+  transform: translateY(-2px);
+}
+
+.callout {
+  align-items: center;
+  gap: 18px;
+  padding: 20px 22px;
+  border-radius: 12px;
+}
+
+.callout > div:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+
+.callout p {
+  max-width: 720px;
+  line-height: 1.7;
+}
+
+.callout .tag {
+  flex-shrink: 0;
+}
+
+@media (max-width: 760px) {
+  .callout {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    padding: 17px;
+  }
+
+  .callout .tag {
+    margin-left: 52px;
+  }
+
+  .dashboard-grid,
+  .dashboard-bottom-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 480px) {
+  .agent-rename-modal .modal-head {
+    gap: 10px;
+  }
+
+  .agent-rename-modal .modal-subtitle {
+    max-width: 250px;
+  }
+
+  .agent-rename-modal .modal-actions {
+    flex-direction: column-reverse;
+  }
+
+  .agent-rename-modal .modal-actions button {
+    width: 100%;
+  }
+
+  .callout .tag {
+    margin-left: 0;
+  }
+}
