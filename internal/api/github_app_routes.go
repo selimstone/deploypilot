@@ -166,10 +166,25 @@ func (g githubAppRoutes) createProject(w http.ResponseWriter, r *http.Request) {
 }
 
 func validGitBranch(branch string) bool {
-	if branch == "" || len(branch) > 120 || strings.HasPrefix(branch, "-") ||
-		strings.HasPrefix(branch, "/") || strings.HasSuffix(branch, "/") ||
-		strings.Contains(branch, "..") || strings.Contains(branch, "//") {
+	if branch == "" || len(branch) > 120 || branch == "@" ||
+		strings.HasPrefix(branch, "-") || strings.HasPrefix(branch, "/") ||
+		strings.HasSuffix(branch, "/") || strings.HasSuffix(branch, ".") ||
+		strings.HasPrefix(branch, ".") || strings.Contains(branch, "..") ||
+		strings.Contains(branch, "//") || strings.Contains(branch, "@{") {
 		return false
 	}
-	return !strings.ContainsAny(branch, " ~^:?*[\\\\\t\r\n")
+	if strings.ContainsAny(branch, " ~^:?*[\\\\") {
+		return false
+	}
+	for _, r := range branch {
+		if r < 0x20 || r == 0x7f {
+			return false
+		}
+	}
+	for _, component := range strings.Split(branch, "/") {
+		if component == "" || strings.HasPrefix(component, ".") || strings.HasSuffix(strings.ToLower(component), ".lock") {
+			return false
+		}
+	}
+	return true
 }
