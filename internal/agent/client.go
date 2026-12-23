@@ -13,3 +13,7 @@ func(c *Client)PollOnce(ctx context.Context)error{var t Task;e:=c.request(ctx,"P
  cancel();<-done
  if e!=nil{submitErr:=c.request(ctx,"POST","/api/v1/agents/tasks/"+t.ID+"/result",map[string]any{"status":"failed","error":e.Error(),"result":map[string]any{}},nil);if submitErr!=nil{return fmt.Errorf("task failed: %v; result submission failed: %w",e,submitErr)};return e}
  return c.request(ctx,"POST","/api/v1/agents/tasks/"+t.ID+"/result",map[string]any{"status":"succeeded","result":result},nil)}
+
+func(c *Client)event(ctx context.Context,id,phase,level,message string){
+ _=c.request(ctx,"POST","/api/v1/agents/tasks/"+id+"/events",map[string]string{"status":phase,"level":level,"message":message},nil)
+}
