@@ -166,6 +166,11 @@ export default function App() {
   const [hostPort, setHostPort] = useState('0')
   const [healthCheckPath, setHealthCheckPath] = useState('/')
   const [creating, setCreating] = useState(false)
+  const [editingProject, setEditingProject] = useState<Project | null>(null)
+  const [editContainerPort, setEditContainerPort] = useState('3000')
+  const [editHostPort, setEditHostPort] = useState('0')
+  const [editHealthCheckPath, setEditHealthCheckPath] = useState('/')
+  const [savingProjectSettings, setSavingProjectSettings] = useState(false)
 
   const [showDeployment, setShowDeployment] = useState(false)
   const [selectedProjectId, setSelectedProjectId] = useState('')
@@ -395,6 +400,38 @@ export default function App() {
       setError(e instanceof Error ? e.message : 'Could not create project')
     } finally {
       setCreating(false)
+    }
+  }
+
+  function openProjectSettings(project: Project) {
+    setEditingProject(project)
+    setEditContainerPort(String(project.container_port))
+    setEditHostPort(String(project.host_port))
+    setEditHealthCheckPath(project.health_check_path)
+    setError('')
+  }
+
+  async function saveProjectSettings(event: React.FormEvent) {
+    event.preventDefault()
+    if (!editingProject) return
+
+    setSavingProjectSettings(true)
+    setError('')
+    try {
+      await request(`/api/v1/projects/${editingProject.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          container_port: Number(editContainerPort),
+          host_port: Number(editHostPort),
+          health_check_path: editHealthCheckPath.trim(),
+        }),
+      })
+      setEditingProject(null)
+      await refresh()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not update project settings')
+    } finally {
+      setSavingProjectSettings(false)
     }
   }
 
@@ -868,6 +905,7 @@ export default function App() {
               <ProjectTable
                 projects={filteredProjects}
                 onDelete={deleteProject}
+                onEdit={openProjectSettings}
                 loading={loading}
               />
             </section>
@@ -1578,10 +1616,12 @@ function HealthRow({
 function ProjectTable({
   projects,
   onDelete,
+  onEdit,
   loading,
 }: {
   projects: Project[]
   onDelete: (p: Project) => void
+  onEdit: (p: Project) => void
   loading: boolean
 }) {
   if (loading) {
@@ -1631,13 +1671,24 @@ function ProjectTable({
               </td>
               <td className="muted-cell">{new Date(project.created_at).toLocaleDateString()}</td>
               <td>
-                <button
-                  className="row-action"
-                  title="Delete project"
-                  onClick={() => onDelete(project)}
-                >
-                  <Trash2 size={15} />
-                </button>
+                <div className="row-actions">
+                  <button
+                    className="row-action"
+                    title="Project runtime settings"
+                    aria-label={`Edit runtime settings for ${project.name}`}
+                    onClick={() => onEdit(project)}
+                  >
+                    <Settings2 size={15} />
+                  </button>
+                  <button
+                    className="row-action"
+                    title="Delete project"
+                    aria-label={`Delete ${project.name}`}
+                    onClick={() => onDelete(project)}
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </div>
               </td>
             </tr>
           ))}
