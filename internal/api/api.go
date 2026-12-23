@@ -266,7 +266,7 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 
 func validRepositoryURL(raw string) bool {
 	u, err := url.ParseRequestURI(raw)
-	return err == nil && u.Scheme == "https" && u.Host != "" && (u.Host == "github.com" || strings.HasSuffix(u.Host, ".github.com"))
+	return err == nil && u.Scheme == "https" && strings.EqualFold(u.Host, "github.com") && u.User == nil && u.RawQuery == "" && u.Fragment == ""
 }
 
 func writeJSON(w http.ResponseWriter, status int, data any) {
