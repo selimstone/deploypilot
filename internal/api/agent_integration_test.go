@@ -45,6 +45,15 @@ func TestAgentRegistrationTaskLifecycle(t *testing.T) {
  identity := call(http.MethodGet, "/api/v1/agents/me", "", agent.Token, "")
  if identity.Code != http.StatusOK { t.Fatalf("agent identity status=%d body=%s", identity.Code, identity.Body.String()) }
 
+ rename := call(http.MethodPatch, "/api/v1/agents/"+agent.ID, `{"name":"renamed-ci-agent"}`, "", registrationSecret)
+ if rename.Code != http.StatusOK || !strings.Contains(rename.Body.String(), `"name":"renamed-ci-agent"`) {
+  t.Fatalf("agent rename status=%d body=%s", rename.Code, rename.Body.String())
+ }
+ identity = call(http.MethodGet, "/api/v1/agents/me", "", agent.Token, "")
+ if identity.Code != http.StatusOK || !strings.Contains(identity.Body.String(), `"name":"renamed-ci-agent"`) {
+  t.Fatalf("renamed agent identity status=%d body=%s", identity.Code, identity.Body.String())
+ }
+
  create := call(http.MethodPost, "/api/v1/agents/"+agent.ID+"/tasks", `{"task_type":"agent.ping","payload":{}}`, "", registrationSecret)
  if create.Code != http.StatusCreated { t.Fatalf("task create status=%d body=%s", create.Code, create.Body.String()) }
 
