@@ -97,7 +97,7 @@ Agents initiate connections to the Control Plane. No inbound agent listener is o
    ```bash
    cd apps/dashboard
    npm ci
-   # Set VITE_API_URL to the public HTTPS Control Plane URL before building.
+   # Create .env.local here and set VITE_API_URL to the Control Plane URL.
    npm run build
    npm run dev
    ```
