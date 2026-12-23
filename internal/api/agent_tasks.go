@@ -15,7 +15,7 @@ type taskRecord struct{ID string `json:"id"`;AgentID string `json:"agent_id"`;Ta
 func WithAgentTaskRoutes(db *pgxpool.Pool,secret string,next http.Handler)http.Handler{a:=agentTaskRoutes{db,secret};return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
  p:=r.URL.Path
  if p=="/api/v1/agents/tasks/claim"{if r.Method!=http.MethodPost{writeAgentErr(w,405,"method_not_allowed","POST required");return};a.claim(w,r);return}
- if strings.HasPrefix(p,"/api/v1/agents/tasks/"){rest:=strings.TrimPrefix(p,"/api/v1/agents/tasks/");parts:=strings.Split(rest,"/");if len(parts)!=2||!validUUID(parts[0]){writeAgentErr(w,404,"not_found","Task route not found");return};switch parts[1]{case "start":a.start(w,r,parts[0]);case "heartbeat":a.heartbeat(w,r,parts[0]);case "result":a.result(w,r,parts[0]);default:writeAgentErr(w,404,"not_found","Task route not found")};return}
+ if strings.HasPrefix(p,"/api/v1/agents/tasks/"){rest:=strings.TrimPrefix(p,"/api/v1/agents/tasks/");parts:=strings.Split(rest,"/");if len(parts)!=2||!validUUID(parts[0]){writeAgentErr(w,404,"not_found","Task route not found");return};switch parts[1]{case "start":a.start(w,r,parts[0]);case "heartbeat":a.heartbeat(w,r,parts[0]);case "result":a.result(w,r,parts[0]);case "events":a.event(w,r,parts[0]);default:writeAgentErr(w,404,"not_found","Task route not found")};return}
  if strings.HasPrefix(p,"/api/v1/agents/"){parts:=strings.Split(strings.TrimPrefix(p,"/api/v1/agents/"),"/");if len(parts)==2&&validUUID(parts[0])&&parts[1]=="tasks"{if r.Method==http.MethodPost{a.create(w,r,parts[0])}else if r.Method==http.MethodGet{a.list(w,r,parts[0])}else{writeAgentErr(w,405,"method_not_allowed","GET or POST required")};return}}
  next.ServeHTTP(w,r)
 })}
@@ -48,3 +48,22 @@ func(a agentTaskRoutes)result(w http.ResponseWriter,r *http.Request,id string){i
  _,err=a.db.Exec(r.Context(),`UPDATE agent_tasks SET status=$2,result=$3::jsonb,error=NULLIF($4,''),lease_expires_at=NULL,completed_at=CASE WHEN $2 IN ('succeeded','failed') THEN NOW() ELSE NULL END,updated_at=NOW() WHERE id=$1::uuid`,id,next,string(in.Result),in.Error);if err!=nil{writeAgentErr(w,500,"database_error","Could not save task result");return}
  if strings.HasPrefix(taskType,"deployment.")&&validUUID(deployID){if in.Status=="succeeded"{status:="healthy";if taskType=="deployment.rollback"{status="rolled_back"};var result map[string]any;_=json.Unmarshal(in.Result,&result);image,_:=result["image_ref"].(string);container,_:=result["container_name"].(string);publicURL,_:=result["public_url"].(string);_,err=a.db.Exec(r.Context(),`UPDATE deployments SET status=$2,image_ref=NULLIF($3,''),container_name=NULLIF($4,''),public_url=NULLIF($5,''),error=NULL,finished_at=NOW(),updated_at=NOW() WHERE id=$1::uuid`,deployID,status,image,container,publicURL);if err!=nil{writeAgentErr(w,500,"database_error","Could not update deployment");return};_,_=a.db.Exec(r.Context(),`INSERT INTO deployment_logs(deployment_id,level,message) VALUES($1::uuid,'info','Deployment completed successfully')`,deployID)}else if next=="failed"{_,_=a.db.Exec(r.Context(),`UPDATE deployments SET status='failed',error=$2,finished_at=NOW(),updated_at=NOW() WHERE id=$1::uuid`,deployID,in.Error);_,_=a.db.Exec(r.Context(),`INSERT INTO deployment_logs(deployment_id,level,message) VALUES($1::uuid,'error',$2)`,deployID,in.Error)}}
  writeAgentJSON(w,200,map[string]string{"id":id,"status":next})}
+
+func(a agentTaskRoutes)event(w http.ResponseWriter,r *http.Request,id string){
+ if r.Method!=http.MethodPost{writeAgentErr(w,405,"method_not_allowed","POST required");return}
+ agentID,ok:=a.agent(w,r);if !ok{return}
+ var in struct{Status string `json:"status"`;Level string `json:"level"`;Message string `json:"message"`}
+ if !decodeAgent(w,r,&in){return}
+ in.Message=strings.TrimSpace(in.Message);if in.Message==""||len(in.Message)>4096{writeAgentErr(w,400,"validation_error","Message is required and limited to 4096 bytes");return}
+ if in.Level==""{in.Level="info"};if in.Level!="debug"&&in.Level!="info"&&in.Level!="warn"&&in.Level!="error"{writeAgentErr(w,400,"validation_error","Invalid log level");return}
+ if in.Status!=""&&in.Status!="built"&&in.Status!="deploying"&&in.Status!="rolling_back"{writeAgentErr(w,400,"validation_error","Invalid deployment phase");return}
+ var taskType,deployID string
+ err:=a.db.QueryRow(r.Context(),`SELECT task_type,COALESCE(payload->>'deployment_id','') FROM agent_tasks WHERE id=$1::uuid AND agent_id=$2::uuid AND status='running' AND lease_expires_at>NOW()`,id,agentID).Scan(&taskType,&deployID)
+ if errors.Is(err,pgx.ErrNoRows){writeAgentErr(w,409,"task_not_running","Task is not running");return};if err!=nil{writeAgentErr(w,500,"database_error","Could not read task");return}
+ if !strings.HasPrefix(taskType,"deployment.")||!validUUID(deployID){writeAgentErr(w,409,"not_deployment_task","Task is not a deployment");return}
+ tx,err:=a.db.Begin(r.Context());if err!=nil{writeAgentErr(w,500,"database_error","Could not store event");return};defer tx.Rollback(r.Context())
+ if in.Status!=""{if _,err=tx.Exec(r.Context(),`UPDATE deployments SET status=$2,updated_at=NOW() WHERE id=$1::uuid`,deployID,in.Status);err!=nil{writeAgentErr(w,500,"database_error","Could not update deployment phase");return}}
+ if _,err=tx.Exec(r.Context(),`INSERT INTO deployment_logs(deployment_id,level,message) VALUES($1::uuid,$2,$3)`,deployID,in.Level,in.Message);err!=nil{writeAgentErr(w,500,"database_error","Could not store deployment log");return}
+ if err=tx.Commit(r.Context());err!=nil{writeAgentErr(w,500,"database_error","Could not commit event");return}
+ writeAgentJSON(w,202,map[string]string{"status":"accepted"})
+}
