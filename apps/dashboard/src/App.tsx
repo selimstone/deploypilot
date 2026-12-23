@@ -953,7 +953,7 @@ export default function App() {
                       <strong>Environment</strong>
                       <span>Current dashboard environment</span>
                     </div>
-                    <span className="tag">LOCAL DEVELOPMENT</span>
+                    <span className="tag">CONFIGURED API</span>
                   </div>
 
                   <div className="settings-row">
@@ -1239,7 +1239,7 @@ export default function App() {
                   </div>
 
                   <div className="environment-details">
-                    <div><span>Environment</span><strong>Local development</strong></div>
+                    <div><span>Environment</span><strong>Connected control plane</strong></div>
                     <div><span>API endpoint</span><strong>{API}</strong></div>
                     <div><span>Projects loaded</span><strong>{projects.length}</strong></div>
                     <div>
