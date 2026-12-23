@@ -1220,6 +1220,88 @@ export default function App() {
         </div>
       )}
 
+      {editingProject && (
+        <div
+          className="modal-backdrop"
+          onMouseDown={e => {
+            if (e.target === e.currentTarget && !savingProjectSettings) setEditingProject(null)
+          }}
+        >
+          <form className="modal" onSubmit={saveProjectSettings}>
+            <div className="modal-head">
+              <div>
+                <div className="eyebrow">PROJECT CONFIGURATION</div>
+                <h2>Runtime settings</h2>
+                <p className="modal-subtitle">{editingProject.name}</p>
+              </div>
+              <button
+                type="button"
+                className="icon-btn"
+                disabled={savingProjectSettings}
+                onClick={() => setEditingProject(null)}
+              >
+                <X size={17} />
+              </button>
+            </div>
+
+            <div className="form-grid">
+              <label>
+                Container port
+                <input
+                  type="number"
+                  min={1}
+                  max={65535}
+                  value={editContainerPort}
+                  onChange={e => setEditContainerPort(e.target.value)}
+                  required
+                />
+              </label>
+              <label>
+                Host port (0 = automatic)
+                <input
+                  type="number"
+                  min={0}
+                  max={65535}
+                  value={editHostPort}
+                  onChange={e => setEditHostPort(e.target.value)}
+                  required
+                />
+              </label>
+            </div>
+
+            <label>
+              Health check path
+              <input
+                value={editHealthCheckPath}
+                onChange={e => setEditHealthCheckPath(e.target.value)}
+                placeholder="/health"
+                maxLength={255}
+                required
+              />
+            </label>
+
+            <div className="modal-note">
+              <ShieldCheck size={15} />
+              These settings are used for future deployments. A running container is not changed until you deploy again.
+            </div>
+
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="secondary"
+                disabled={savingProjectSettings}
+                onClick={() => setEditingProject(null)}
+              >
+                Cancel
+              </button>
+              <button className="primary" disabled={savingProjectSettings}>
+                {savingProjectSettings ? 'Saving…' : 'Save settings'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {showDeployment && (
         <div
           className="modal-backdrop"
