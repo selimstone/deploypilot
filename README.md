@@ -1,14 +1,14 @@
 # DeployPilot
 
-**A self-hosted deployment control plane with a Go VPS agent and Docker-based deployment runner.**
+**A self-hosted deployment control plane with a Go agent and Docker-based deployment runner.**
 
-DeployPilot v0.2 is a self-hosted deployment control plane with a Go VPS Agent, Docker-based builds, project-specific runtime settings, health checks, deployment logs and rollback. The optional GitHub App integration imports repositories and grants short-lived access tokens for private-repository checkouts.
+DeployPilot v0.2 is a self-hosted deployment control plane with a Go Agent, Docker-based builds, project-specific runtime settings, health checks, deployment logs and rollback. The optional GitHub App integration imports repositories and grants short-lived access tokens for private-repository checkouts.
 
 ## What v0.2 includes
 
 - Go Control Plane and PostgreSQL with versioned embedded migrations.
 - Admin API protected by a bearer key.
-- VPS agents registered using a one-time token. Only the SHA-256 hash is stored; tokens can be revoked.
+- Linux agents (including WSL2 + Docker Desktop hosts) registered using a one-time token. Only the SHA-256 hash is stored; tokens can be revoked.
 - Outbound agent polling with database-backed 60-second leases and retry limits.
 - Public HTTPS GitHub repository checkout at an exact commit SHA.
 - Optional GitHub App integration: list installations and repositories, import private repositories, and mint short-lived installation tokens only for active deployment tasks.
@@ -19,7 +19,7 @@ DeployPilot v0.2 is a self-hosted deployment control plane with a Go VPS Agent, 
 
 ## Important security and scope notes
 
-DeployPilot is a **single-workspace self-hosted tool**, not a multi-tenant hosted PaaS. A VPS agent needs Docker daemon access; this is effectively root access on that host. Register agents only on servers you control and deploy only source repositories you trust. Docker builds execute repository-controlled build instructions.
+DeployPilot is a **single-workspace self-hosted tool**, not a multi-tenant hosted PaaS. An Agent needs Docker daemon access; this is effectively root access on that host. Register agents only on servers you control and deploy only source repositories you trust. Docker builds execute repository-controlled build instructions.
 
 v0.2 supports **public HTTPS GitHub repositories** by default and **private repositories through the optional GitHub App integration**. Private-repository access requires the App ID/private key to be configured on the Control Plane and the App to be installed on the selected repository with Contents read-only permission. The private checkout path is implemented; the current end-to-end evidence exercises the App installation flow against a public test repository, so a private-only clone has not yet been independently verified. Deployments require a root-level Dockerfile. Registry push, build sandboxing, application environment-secret injection, multi-tenant isolation, domain routing and built-in TLS termination are not included. The agent creates HTTP URLs on the published host port. Put a TLS reverse proxy and firewall rules in front of applications before exposing them publicly.
 
@@ -38,7 +38,7 @@ GitHub App API
        ^                     |
        | outbound HTTPS      | projects, agents, leased tasks,
        |                     | deployments and deployment logs
-Go VPS Agent <--------------+
+Go Agent <------------------+
        |
        +-- Git checkout at exact commit
        +-- Docker image build
@@ -104,7 +104,7 @@ Agents initiate connections to the Control Plane. No inbound agent listener is o
 
 7. Open the dashboard and go to **Settings**. Enter `ADMIN_API_KEY` and `AGENT_REGISTRATION_SECRET`. The dashboard stores these values in the current browser session only. The admin key is sent as a Bearer token; the registration secret is used for agent administration.
 
-## Register a VPS agent
+## Register a Linux agent
 
 1. In the dashboard, open **Servers** and select **Register agent**. The token is displayed once. Copy it immediately.
 2. Build the agent binary:
@@ -113,7 +113,7 @@ Agents initiate connections to the Control Plane. No inbound agent listener is o
    go build -trimpath -ldflags="-s -w" -o deploypilot-agent ./cmd/agent
    ```
 
-3. Copy the binary to a Linux VPS. Install Git and Docker Engine. Create a dedicated service user and grant Docker access. Remember that Docker access is effectively root access.
+3. Copy the binary to a Linux host with Git and Docker Engine access. For WSL2, enable Ubuntu integration in Docker Desktop instead of installing a second Docker daemon. Create a dedicated service user and grant Docker access. Remember that Docker access is effectively root access.
 4. Create a root-readable environment file, for example `/etc/deploypilot/agent.env`:
 
    ```ini
@@ -124,7 +124,7 @@ Agents initiate connections to the Control Plane. No inbound agent listener is o
    AGENT_POLL_INTERVAL=5s
    ```
 
-   `AGENT_PUBLIC_HOST` is a hostname or IP only, without scheme, path or port. The current generated application URL uses HTTP plus the published host port. Put a TLS reverse proxy in front of public applications.
+   `AGENT_PUBLIC_HOST` is a hostname or IP only, without scheme, path or port. Alternatively, `AGENT_PUBLIC_BASE_URL` must be an HTTPS origin without a port or path; it is useful with a Cloudflare Quick Tunnel for one test app. When using a single Quick Tunnel, set that project's host port to a fixed free port (for example `18080`) and point the tunnel to `http://localhost:18080`. The Quick Tunnel URL is temporary and changes when the tunnel restarts. On a normal host, the Agent builds application URLs from the public host and published port. Put a TLS reverse proxy in front of public applications.
 
 5. Install the binary and systemd unit:
 
@@ -143,6 +143,41 @@ Agents initiate connections to the Control Plane. No inbound agent listener is o
    Add `AGENT_WORK_DIR=/var/lib/deploypilot` to the environment file. The supplied systemd unit uses a dedicated account, a restricted filesystem view and the Docker supplementary group. Docker access is still effectively root access. Keep the token out of shell history and logs.
 
 The agent authenticates and polls for tasks every five seconds by default. It renews its task lease during longer-running builds and deployments.
+
+## Run an Agent on Windows 11 with WSL2 + Docker Desktop
+
+A paid VPS is not required for a local test. Install Ubuntu 24.04 under WSL2, enable Docker Desktop's **Resources → WSL integration → Ubuntu-24.04** option, and verify that `docker run --rm hello-world` works inside Ubuntu.
+
+1. Install Git and the Go launcher, then clone the repository:
+
+   ```bash
+   sudo apt update
+   sudo apt install -y git golang-go
+   cd ~
+   git clone https://github.com/selimstone/deploypilot.git
+   cd deploypilot
+   ```
+
+   The repository declares Go 1.26 in `go.mod`; with Go's automatic toolchain selection enabled, the Go command downloads the declared toolchain when needed.
+
+2. After the Control Plane is online and an Agent one-time token has been created in the dashboard, build the Agent:
+
+   ```bash
+   mkdir -p bin
+   go build -trimpath -ldflags="-s -w" -o bin/deploypilot-agent ./cmd/agent
+   ```
+
+3. Install the systemd unit and create `/etc/deploypilot/agent.env` using the settings shown in the previous section. For the WSL2 service account, grant membership in the existing `docker` group. The service unit does not require a `docker.service` unit because Docker Desktop provides the daemon outside the Ubuntu distribution.
+
+4. For the one-app live test, run Cloudflare Quick Tunnel in a separate Ubuntu terminal:
+
+   ```bash
+   cloudflared tunnel --url http://localhost:18080
+   ```
+
+   Copy its generated HTTPS origin into `AGENT_PUBLIC_BASE_URL`. Configure the test project with container port `3000` and host port `18080`. Keep the tunnel process running during the live test.
+
+WSL2 is a development/test host, not a 24/7 VPS: the Agent stops when Windows or Docker Desktop is shut down, suspended, or disconnected.
 
 ## Deploy an application
 
