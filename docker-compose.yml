@@ -29,7 +29,7 @@ services:
       AGENT_REGISTRATION_SECRET: ${AGENT_REGISTRATION_SECRET:?Set AGENT_REGISTRATION_SECRET in .env}
       DASHBOARD_ORIGINS: ${DASHBOARD_ORIGINS:-http://localhost:5173}
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     depends_on:
       postgres:
         condition: service_healthy
