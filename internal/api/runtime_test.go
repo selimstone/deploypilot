@@ -52,3 +52,42 @@ func TestDecodeJSONRejectsTrailingValues(t *testing.T) {
 		t.Fatalf("expected trailing JSON to be rejected, got %d", rec.Code)
 	}
 }
+
+func TestValidProjectRuntimeConfig(t *testing.T) {
+	valid := []struct {
+		containerPort int
+		hostPort int
+		path string
+	}{
+		{containerPort: 3000, hostPort: 0, path: "/"},
+		{containerPort: 8080, hostPort: 8080, path: "/health"},
+		{containerPort: 65535, hostPort: 65535, path: "/ready"},
+	}
+	for _, value := range valid {
+		if !validProjectRuntimeConfig(value.containerPort, value.hostPort, value.path) {
+			t.Errorf("expected runtime config to be valid: %+v", value)
+		}
+	}
+
+	invalid := []struct {
+		containerPort int
+		hostPort int
+		path string
+	}{
+		{containerPort: 0, hostPort: 0, path: "/"},
+		{containerPort: 65536, hostPort: 0, path: "/"},
+		{containerPort: 3000, hostPort: -1, path: "/"},
+		{containerPort: 3000, hostPort: 65536, path: "/"},
+		{containerPort: 3000, hostPort: 0, path: ""},
+		{containerPort: 3000, hostPort: 0, path: "//example.com"},
+		{containerPort: 3000, hostPort: 0, path: "/../admin"},
+		{containerPort: 3000, hostPort: 0, path: "/health?next=admin"},
+		{containerPort: 3000, hostPort: 0, path: "/health#fragment"},
+		{containerPort: 3000, hostPort: 0, path: "/" + strings.Repeat("a", 255)},
+	}
+	for _, value := range invalid {
+		if validProjectRuntimeConfig(value.containerPort, value.hostPort, value.path) {
+			t.Errorf("expected runtime config to be rejected: %+v", value)
+		}
+	}
+}
