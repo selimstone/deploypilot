@@ -165,11 +165,18 @@ func runWithEnv(ctx context.Context, dir string, extraEnv []string, name string,
  return out, err
 }
 
+// GitHub installation tokens can be either the legacy opaque format or the
+// newer stateless JWT format (about 520 characters, with dots). Treat them
+// as opaque credentials: validate only the documented prefix, a safe
+// credential alphabet, and a generous upper bound for HTTP/header handling.
 func validGitHubToken(token string) bool {
- if len(token) < 20 || len(token) > 512 { return false }
- for _, ch := range token {
+ if len(token) < 40 || len(token) > 8192 || !strings.HasPrefix(token, "ghs_") {
+  return false
+ }
+ for i := 0; i < len(token); i++ {
+  ch := token[i]
   if !(ch >= 'a' && ch <= 'z') && !(ch >= 'A' && ch <= 'Z') &&
-   !(ch >= '0' && ch <= '9') && ch != '_' && ch != '-' {
+   !(ch >= '0' && ch <= '9') && ch != '_' && ch != '-' && ch != '.' {
    return false
   }
  }
