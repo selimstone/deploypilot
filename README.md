@@ -21,7 +21,7 @@ DeployPilot v0.2 is a self-hosted deployment control plane with a Go VPS Agent, 
 
 DeployPilot is a **single-workspace self-hosted tool**, not a multi-tenant hosted PaaS. A VPS agent needs Docker daemon access; this is effectively root access on that host. Register agents only on servers you control and deploy only source repositories you trust. Docker builds execute repository-controlled build instructions.
 
-v0.2 currently supports **public HTTPS GitHub repositories** with a root-level Dockerfile. Private repositories, registry push, build sandboxing, app environment-secret injection, multi-tenant isolation, domain routing and built-in TLS termination are not included. The agent creates HTTP URLs on the published host port. Put a TLS reverse proxy and firewall rules in front of applications before exposing them publicly.
+v0.2 supports **public HTTPS GitHub repositories** by default and **private repositories through the optional GitHub App integration**. Private-repository access requires the App ID/private key to be configured on the Control Plane and the App to be installed on the selected repository with Contents read-only permission. Deployments require a root-level Dockerfile. Registry push, build sandboxing, application environment-secret injection, multi-tenant isolation, domain routing and built-in TLS termination are not included. The agent creates HTTP URLs on the published host port. Put a TLS reverse proxy and firewall rules in front of applications before exposing them publicly.
 
 The deployment strategy stops the existing project container before starting the replacement, then probes the new container. If the new container fails its health check, the agent restarts the previous container. This is a short-downtime replacement, not a zero-downtime rolling deployment.
 
@@ -102,7 +102,7 @@ Agents initiate connections to the Control Plane. No inbound agent listener is o
    npm run dev
    ```
 
-6. Open the dashboard and go to **Settings**. Enter `ADMIN_API_KEY` and `AGENT_REGISTRATION_SECRET`. The dashboard stores these values in the current browser session only. The admin key is sent as a Bearer token; the registration secret is used for agent administration.
+7. Open the dashboard and go to **Settings**. Enter `ADMIN_API_KEY` and `AGENT_REGISTRATION_SECRET`. The dashboard stores these values in the current browser session only. The admin key is sent as a Bearer token; the registration secret is used for agent administration.
 
 ## Register a VPS agent
 
@@ -194,8 +194,8 @@ GitHub Actions runs backend race tests against PostgreSQL 17, static analysis, b
 The separate [DeployPilot test application](https://github.com/selimstone/deploypilot-test) also has an ephemeral end-to-end workflow. It provisions PostgreSQL on a temporary GitHub-hosted Ubuntu runner, starts the real Control Plane and Agent, builds and runs the test repository with Docker, performs two deployments, queues rollback to the prior healthy container, and verifies the restored `/health` endpoint.
 
 - [Main repository CI](https://github.com/selimstone/deploypilot/actions/workflows/ci.yml)
-- [Successful end-to-end Docker deployment and rollback run](https://github.com/selimstone/deploypilot-test/actions/runs/51427340018)
-- [Test application container smoke checks](https://github.com/selimstone/deploypilot-test/actions/runs/51427340137)
+- [Latest successful GitHub App end-to-end deployment and rollback run](https://github.com/selimstone/deploypilot-test/actions/runs/51435773352)
+- [Latest successful test application container smoke checks](https://github.com/selimstone/deploypilot-test/actions/runs/51435773424)
 
 The ephemeral workflow verifies the deployment lifecycle on a temporary runner. It does **not** replace a persistent VPS, public DNS/TLS, firewall configuration, durable storage or a production security review. A separate [persistent live-test workflow](https://github.com/selimstone/deploypilot-test/blob/main/.github/workflows/deploypilot-live-test.yml) is provided for a future hosted Control Plane and Agent.
 
