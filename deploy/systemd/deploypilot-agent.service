@@ -1,6 +1,6 @@
 [Unit]
 Description=DeployPilot Agent
-After=network-online.target docker.service
+After=network-online.target
 Wants=network-online.target
 
 # Docker may be provided by Docker Desktop's WSL integration, where no
