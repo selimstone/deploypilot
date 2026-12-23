@@ -75,6 +75,22 @@ type AgentRegistration = {
   created_at: string
 }
 
+type GitHubInstallation = {
+  id: number
+  target_type: string
+  repository_selection: string
+  account: { login: string; type: string }
+}
+
+type GitHubRepository = {
+  id: number
+  name: string
+  full_name: string
+  private: boolean
+  html_url: string
+  default_branch: string
+}
+
 type DeploymentLog = {
   id: number
   level: string
@@ -171,6 +187,16 @@ export default function App() {
   const [editHostPort, setEditHostPort] = useState('0')
   const [editHealthCheckPath, setEditHealthCheckPath] = useState('/')
   const [savingProjectSettings, setSavingProjectSettings] = useState(false)
+
+  const [showGitHubImport, setShowGitHubImport] = useState(false)
+  const [githubInstallations, setGitHubInstallations] = useState<GitHubInstallation[]>([])
+  const [selectedInstallationId, setSelectedInstallationId] = useState('')
+  const [githubRepositories, setGitHubRepositories] = useState<GitHubRepository[]>([])
+  const [selectedGitHubRepository, setSelectedGitHubRepository] = useState('')
+  const [importBranch, setImportBranch] = useState('main')
+  const [loadingInstallations, setLoadingInstallations] = useState(false)
+  const [loadingGitHubRepositories, setLoadingGitHubRepositories] = useState(false)
+  const [importingGitHubProject, setImportingGitHubProject] = useState(false)
 
   const [showDeployment, setShowDeployment] = useState(false)
   const [selectedProjectId, setSelectedProjectId] = useState('')
@@ -432,6 +458,92 @@ export default function App() {
       setError(e instanceof Error ? e.message : 'Could not update project settings')
     } finally {
       setSavingProjectSettings(false)
+    }
+  }
+
+  async function loadGitHubInstallations() {
+    setLoadingInstallations(true)
+    setError('')
+    try {
+      const response = await request<{ installations: GitHubInstallation[] }>('/api/v1/github/installations')
+      const items = response.installations || []
+      setGitHubInstallations(items)
+      if (items.length && !items.some(item => String(item.id) === selectedInstallationId)) {
+        setSelectedInstallationId(String(items[0].id))
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not load GitHub App installations')
+    } finally {
+      setLoadingInstallations(false)
+    }
+  }
+
+  async function openGitHubImport() {
+    setShowGitHubImport(true)
+    setGitHubRepositories([])
+    setSelectedGitHubRepository('')
+    await loadGitHubInstallations()
+  }
+
+  useEffect(() => {
+    if (!showGitHubImport || !selectedInstallationId) {
+      setGitHubRepositories([])
+      setSelectedGitHubRepository('')
+      return
+    }
+
+    let current = true
+    setLoadingGitHubRepositories(true)
+    setError('')
+    request<{ repositories: GitHubRepository[] }>(`/api/v1/github/installations/${selectedInstallationId}/repositories`)
+      .then(response => {
+        if (!current) return
+        const items = response.repositories || []
+        setGitHubRepositories(items)
+        setSelectedGitHubRepository(items[0]?.full_name || '')
+        setImportBranch(items[0]?.default_branch || 'main')
+      })
+      .catch(e => {
+        if (current) setError(e instanceof Error ? e.message : 'Could not load GitHub repositories')
+      })
+      .finally(() => {
+        if (current) setLoadingGitHubRepositories(false)
+      })
+
+    return () => { current = false }
+  }, [showGitHubImport, selectedInstallationId])
+
+  async function importGitHubProject(event: React.FormEvent) {
+    event.preventDefault()
+    if (!selectedInstallationId || !selectedGitHubRepository) {
+      setError('Choose a GitHub installation and repository first.')
+      return
+    }
+
+    setImportingGitHubProject(true)
+    setError('')
+    try {
+      await request('/api/v1/github/projects', {
+        method: 'POST',
+        body: JSON.stringify({
+          installation_id: Number(selectedInstallationId),
+          repository_full_name: selectedGitHubRepository,
+          default_branch: importBranch.trim(),
+          container_port: Number(containerPort),
+          host_port: Number(hostPort),
+          health_check_path: healthCheckPath.trim(),
+        }),
+      })
+      setShowGitHubImport(false)
+      setContainerPort('3000')
+      setHostPort('0')
+      setHealthCheckPath('/')
+      await refresh()
+      setActive('Projects')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not import GitHub repository')
+    } finally {
+      setImportingGitHubProject(false)
     }
   }
 
@@ -885,7 +997,15 @@ export default function App() {
                   <h2>All projects</h2>
                   <p>Repositories connected to this workspace</p>
                 </div>
-                <span className="subtle-count">{projects.length} total</span>
+                <div className="panel-actions">
+                  <span className="subtle-count">{projects.length} total</span>
+                  <button className="secondary" onClick={() => void openGitHubImport()}>
+                    <Github size={14} /> Import from GitHub
+                  </button>
+                  <button className="primary" onClick={() => setShowCreate(true)}>
+                    <Plus size={14} /> Add project
+                  </button>
+                </div>
               </div>
 
               <div className="table-toolbar">
@@ -1215,6 +1335,137 @@ export default function App() {
               </button>
               <button className="primary" disabled={creating}>
                 {creating ? 'Creating…' : 'Create project'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {showGitHubImport && (
+        <div
+          className="modal-backdrop"
+          onMouseDown={e => {
+            if (e.target === e.currentTarget && !importingGitHubProject) setShowGitHubImport(false)
+          }}
+        >
+          <form className="modal" onSubmit={importGitHubProject}>
+            <div className="modal-head">
+              <div>
+                <div className="eyebrow">GITHUB INTEGRATION</div>
+                <h2>Import repository</h2>
+                <p className="modal-subtitle">Choose a repository available to your DeployPilot GitHub App.</p>
+              </div>
+              <button
+                type="button"
+                className="icon-btn"
+                disabled={importingGitHubProject}
+                onClick={() => setShowGitHubImport(false)}
+              >
+                <X size={17} />
+              </button>
+            </div>
+
+            <div className="modal-note">
+              <Github size={15} />
+              Install the DeployPilot GitHub App on the account or repositories you want to import. Repository access is limited to the App installation permissions.
+            </div>
+
+            <div className="github-import-actions">
+              <a
+                className="secondary"
+                href="https://github.com/apps/deploypilotv22/installations/new"
+                target="_blank"
+                rel="noreferrer"
+              >
+                <ExternalLink size={14} /> Install / manage GitHub App
+              </a>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => void loadGitHubInstallations()}
+                disabled={loadingInstallations}
+              >
+                <RefreshCw size={14} className={loadingInstallations ? 'loading-icon' : ''} />
+                Refresh installations
+              </button>
+            </div>
+
+            <label>
+              GitHub App installation
+              <select
+                value={selectedInstallationId}
+                onChange={e => setSelectedInstallationId(e.target.value)}
+                disabled={loadingInstallations || githubInstallations.length === 0}
+              >
+                <option value="">Select installation</option>
+                {githubInstallations.map(item => (
+                  <option key={item.id} value={String(item.id)}>
+                    {item.account.login} · {item.account.type} · {item.repository_selection}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label>
+              Repository
+              <select
+                value={selectedGitHubRepository}
+                onChange={e => {
+                  setSelectedGitHubRepository(e.target.value)
+                  const selected = githubRepositories.find(item => item.full_name === e.target.value)
+                  setImportBranch(selected?.default_branch || 'main')
+                }}
+                disabled={loadingGitHubRepositories || githubRepositories.length === 0}
+              >
+                <option value="">
+                  {loadingGitHubRepositories ? 'Loading repositories…' : 'Select repository'}
+                </option>
+                {githubRepositories.map(item => (
+                  <option key={item.id} value={item.full_name}>
+                    {item.full_name}{item.private ? ' · private' : ' · public'}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label>
+              Default branch
+              <input
+                value={importBranch}
+                onChange={e => setImportBranch(e.target.value)}
+                maxLength={120}
+                required
+              />
+            </label>
+
+            <div className="form-grid">
+              <label>
+                Container port
+                <input type="number" min={1} max={65535} value={containerPort} onChange={e => setContainerPort(e.target.value)} required />
+              </label>
+              <label>
+                Host port (0 = automatic)
+                <input type="number" min={0} max={65535} value={hostPort} onChange={e => setHostPort(e.target.value)} required />
+              </label>
+            </div>
+
+            <label>
+              Health check path
+              <input value={healthCheckPath} onChange={e => setHealthCheckPath(e.target.value)} maxLength={255} required />
+            </label>
+
+            {githubInstallations.length === 0 && !loadingInstallations && (
+              <div className="inline-warning">
+                No installation found. Install the GitHub App above, then refresh installations.
+              </div>
+            )}
+
+            <div className="modal-actions">
+              <button type="button" className="secondary" disabled={importingGitHubProject} onClick={() => setShowGitHubImport(false)}>
+                Cancel
+              </button>
+              <button className="primary" disabled={importingGitHubProject || !selectedInstallationId || !selectedGitHubRepository}>
+                {importingGitHubProject ? 'Importing…' : 'Import repository'}
               </button>
             </div>
           </form>
