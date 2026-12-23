@@ -1028,6 +1028,7 @@ export default function App() {
                   <ProjectTable
                     projects={projects.slice(0, 5)}
                     onDelete={deleteProject}
+                    onEdit={openProjectSettings}
                     loading={loading}
                   />
                 </section>
