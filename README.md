@@ -114,18 +114,21 @@ Agents initiate connections to the Control Plane. No inbound agent listener is o
 
    `AGENT_PUBLIC_HOST` is a hostname or IP only, without scheme, path or port. The current generated application URL uses HTTP plus the published host port. Put a TLS reverse proxy in front of public applications.
 
-5. Protect the environment file and start the agent:
+5. Install the binary and systemd unit:
 
    ```bash
+   sudo useradd --system --home /var/lib/deploypilot --create-home deploypilot
+   sudo usermod -aG docker deploypilot
+   sudo install -m 0755 deploypilot-agent /usr/local/bin/deploypilot-agent
    sudo chown root:root /etc/deploypilot/agent.env
    sudo chmod 600 /etc/deploypilot/agent.env
-   set -a
-   . /etc/deploypilot/agent.env
-   set +a
-   sudo --preserve-env=CONTROL_PLANE_URL,AGENT_TOKEN,AGENT_PUBLIC_HOST,AGENT_NAME,AGENT_POLL_INTERVAL ./deploypilot-agent
+   sudo install -m 0644 deploy/systemd/deploypilot-agent.service /etc/systemd/system/deploypilot-agent.service
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now deploypilot-agent
+   sudo systemctl status deploypilot-agent
    ```
 
-   For production, run the agent under systemd with `EnvironmentFile=/etc/deploypilot/agent.env`, `Restart=always`, a dedicated user and narrowly managed host firewall rules. Keep the token out of shell history and logs.
+   Add `AGENT_WORK_DIR=/var/lib/deploypilot` to the environment file. The supplied systemd unit uses a dedicated account, a restricted filesystem view and the Docker supplementary group. Docker access is still effectively root access. Keep the token out of shell history and logs.
 
 The agent authenticates and polls for tasks every five seconds by default. It renews its task lease during longer-running builds and deployments.
 
