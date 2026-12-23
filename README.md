@@ -21,7 +21,7 @@ DeployPilot v0.2 is a self-hosted deployment control plane with a Go VPS Agent, 
 
 DeployPilot is a **single-workspace self-hosted tool**, not a multi-tenant hosted PaaS. A VPS agent needs Docker daemon access; this is effectively root access on that host. Register agents only on servers you control and deploy only source repositories you trust. Docker builds execute repository-controlled build instructions.
 
-v0.2 supports **public HTTPS GitHub repositories** by default and **private repositories through the optional GitHub App integration**. Private-repository access requires the App ID/private key to be configured on the Control Plane and the App to be installed on the selected repository with Contents read-only permission. Deployments require a root-level Dockerfile. Registry push, build sandboxing, application environment-secret injection, multi-tenant isolation, domain routing and built-in TLS termination are not included. The agent creates HTTP URLs on the published host port. Put a TLS reverse proxy and firewall rules in front of applications before exposing them publicly.
+v0.2 supports **public HTTPS GitHub repositories** by default and **private repositories through the optional GitHub App integration**. Private-repository access requires the App ID/private key to be configured on the Control Plane and the App to be installed on the selected repository with Contents read-only permission. The private checkout path is implemented; the current end-to-end evidence exercises the App installation flow against a public test repository, so a private-only clone has not yet been independently verified. Deployments require a root-level Dockerfile. Registry push, build sandboxing, application environment-secret injection, multi-tenant isolation, domain routing and built-in TLS termination are not included. The agent creates HTTP URLs on the published host port. Put a TLS reverse proxy and firewall rules in front of applications before exposing them publicly.
 
 The deployment strategy stops the existing project container before starting the replacement, then probes the new container. If the new container fails its health check, the agent restarts the previous container. This is a short-downtime replacement, not a zero-downtime rolling deployment.
 
@@ -97,7 +97,7 @@ Agents initiate connections to the Control Plane. No inbound agent listener is o
    ```bash
    cd apps/dashboard
    npm ci
-   # Create .env.local here and set VITE_API_URL to the Control Plane URL.
+   # Copy .env.example to .env.local, then set VITE_API_URL to the Control Plane URL.
    npm run build
    npm run dev
    ```
