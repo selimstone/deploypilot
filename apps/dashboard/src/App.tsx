@@ -1620,6 +1620,9 @@ function ProjectTable({
                     <a href={project.repository_url} target="_blank" rel="noreferrer">
                       {project.repository_url.replace('https://github.com/', '')}
                     </a>
+                    <small className="project-runtime">
+                      Container {project.container_port} · Host {project.host_port === 0 ? 'Auto' : project.host_port} · Health {project.health_check_path}
+                    </small>
                   </div>
                 </div>
               </td>
