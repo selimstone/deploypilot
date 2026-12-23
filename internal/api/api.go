@@ -4,9 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
-	"net/url"
-	"strings"
+		"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -50,7 +50,7 @@ func New(db *pgxpool.Pool) http.Handler {
 	mux.HandleFunc("GET /api/v1/projects/{id}/deployments", a.listDeployments)
 	mux.HandleFunc("POST /api/v1/projects/{id}/deployments", a.createDeployment)
 	mux.HandleFunc("PATCH /api/v1/deployments/{id}/status", a.updateDeploymentStatus)
-	return cors(mux)
+	return mux
 }
 
 func (a *API) health(w http.ResponseWriter, r *http.Request) {
@@ -261,12 +261,16 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 		writeError(w, 400, "invalid_json", "Request body must be valid JSON with supported fields")
 		return false
 	}
+	var extra any
+	if err := dec.Decode(&extra); err != io.EOF {
+		writeError(w, 400, "invalid_json", "Request body must contain exactly one JSON value")
+		return false
+	}
 	return true
 }
 
 func validRepositoryURL(raw string) bool {
-	u, err := url.ParseRequestURI(raw)
-	return err == nil && u.Scheme == "https" && strings.EqualFold(u.Host, "github.com") && u.User == nil && u.RawQuery == "" && u.Fragment == ""
+	return validPublicRepo(raw)
 }
 
 func writeJSON(w http.ResponseWriter, status int, data any) {
@@ -279,15 +283,3 @@ func writeError(w http.ResponseWriter, status int, code, message string) {
 	writeJSON(w, status, map[string]any{"error": map[string]string{"code": code, "message": message}})
 }
 
-func cors(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Access-Control-Allow-Origin", "http://localhost:5173")
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
-		if r.Method == http.MethodOptions {
-			w.WriteHeader(http.StatusNoContent)
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
-}

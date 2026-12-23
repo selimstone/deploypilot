@@ -62,7 +62,10 @@ func (c *Client) Deploy(ctx context.Context, taskID string, p DeploymentTask) (m
  c.event(taskCtx, taskID, "built", "info", "Docker image built successfully")
  old, err := projectContainers(taskCtx, p.ProjectID)
  if err != nil { return nil, err }
- if err = stop(taskCtx, old); err != nil { return nil, err }
+ if err = stop(taskCtx, old); err != nil {
+  _ = start(taskCtx, old)
+  return nil, err
+ }
  name := "dp-" + strings.ReplaceAll(p.DeploymentID, "-", "")[:12]
  args := []string{"run", "-d", "--name", name, "--restart", "unless-stopped", "--label", "com.deploypilot.project_id=" + p.ProjectID, "--label", "com.deploypilot.deployment_id=" + p.DeploymentID}
  c.event(taskCtx, taskID, "deploying", "info", "Replacing project container")
@@ -84,7 +87,10 @@ func (c *Client) Rollback(ctx context.Context, taskID string, p RollbackTask) (m
  c.event(ctx, taskID, "rolling_back", "warn", "Restoring previous healthy container")
  current, err := projectContainers(ctx, p.ProjectID)
  if err != nil { return nil, err }
- if err = stop(ctx, current); err != nil { return nil, err }
+ if err = stop(ctx, current); err != nil {
+  _ = start(ctx, current)
+  return nil, err
+ }
  if out, err := run(ctx, "", "docker", "start", p.TargetContainerName); err != nil { _ = start(ctx, current); return nil, cmdErr("docker start rollback target", out, err) }
  port := p.HostPort
  if port == 0 { port, err = getPort(ctx, p.TargetContainerName, p.ContainerPort); if err != nil { _, _ = run(ctx, "", "docker", "stop", p.TargetContainerName); _ = start(ctx, current); return nil, err } }
@@ -127,7 +133,7 @@ func health(ctx context.Context, port int, path string, timeout time.Duration) e
  for time.Now().Before(deadline) {
   req, _ := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
   resp, err := client.Do(req)
-  if err == nil { _, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096)); _ = resp.Body.Close(); if resp.StatusCode >= 200 && resp.StatusCode < 400 { return nil }; last = fmt.Errorf("health endpoint returned HTTP %d", resp.StatusCode) } else { last = err }
+  if err == nil { _, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096)); _ = resp.Body.Close(); if resp.StatusCode >= 200 && resp.StatusCode < 300 { return nil }; last = fmt.Errorf("health endpoint returned HTTP %d", resp.StatusCode) } else { last = err }
   select { case <-ctx.Done(): return ctx.Err(); case <-time.After(2*time.Second): }
  }
  if last == nil { last = fmt.Errorf("health check timed out") }
