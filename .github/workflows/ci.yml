@@ -41,6 +41,7 @@ jobs:
       - name: Build binaries
         run: |
           go build -trimpath ./cmd/control-plane
+          go build -trimpath ./cmd/api
           go build -trimpath ./cmd/agent
       - name: Build Control Plane image
         run: docker build --pull -t deploypilot/control-plane:ci .
