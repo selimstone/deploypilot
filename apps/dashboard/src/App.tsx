@@ -222,6 +222,10 @@ export default function App() {
   const [adminKeyDraft, setAdminKeyDraft] = useState(adminKey)
   const [registrationSecretDraft, setRegistrationSecretDraft] = useState(registrationSecret)
   const [showAgentRegister, setShowAgentRegister] = useState(false)
+  const [editingAgent, setEditingAgent] = useState<Agent | null>(null)
+  const [editAgentName, setEditAgentName] = useState('')
+  const [agentRenameError, setAgentRenameError] = useState('')
+  const [renamingAgent, setRenamingAgent] = useState(false)
   const [agentName, setAgentName] = useState('deploypilot-vps')
   const [registeredAgent, setRegisteredAgent] = useState<AgentRegistration | null>(null)
 
@@ -375,18 +379,35 @@ export default function App() {
     }
   }
 
-  async function renameAgent(agent: Agent) {
-    const nextName = window.prompt(`Rename agent "${agent.name}"`, agent.name)
-    if (nextName === null || !nextName.trim() || nextName.trim() === agent.name) return
+  function openRenameAgent(agent: Agent) {
+    setEditingAgent(agent)
+    setEditAgentName(agent.name)
+    setAgentRenameError('')
+    setError('')
+  }
 
+  async function renameAgent(event: React.FormEvent) {
+    event.preventDefault()
+    if (!editingAgent) return
+    const nextName = editAgentName.trim()
+    if (!nextName || nextName === editingAgent.name) {
+      setEditingAgent(null)
+      return
+    }
+
+    setRenamingAgent(true)
+    setError('')
     try {
-      await request(`/api/v1/agents/${agent.id}`, {
+      await request(`/api/v1/agents/${editingAgent.id}`, {
         method: 'PATCH',
-        body: JSON.stringify({ name: nextName.trim() }),
+        body: JSON.stringify({ name: nextName }),
       })
+      setEditingAgent(null)
       await refresh()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not rename agent')
+      setAgentRenameError(e instanceof Error ? e.message : 'Could not rename agent')
+    } finally {
+      setRenamingAgent(false)
     }
   }
 
@@ -811,7 +832,7 @@ export default function App() {
                     <td>
                       {agent.status === 'active' && (
                         <>
-                          <button className="row-action" title="Rename agent" onClick={() => void renameAgent(agent)}><Pencil size={15} /></button>
+                          <button className="row-action" title="Rename agent" onClick={() => openRenameAgent(agent)}><Pencil size={15} /></button>
                           <button className="row-action" title="Revoke agent" onClick={() => void revokeAgent(agent)}><Trash2 size={15} /></button>
                         </>
                       )}
@@ -934,7 +955,7 @@ export default function App() {
                       <strong>Environment</strong>
                       <span>Current dashboard environment</span>
                     </div>
-                    <span className="tag">LOCAL DEVELOPMENT</span>
+                    <span className="tag">CONFIGURED API</span>
                   </div>
 
                   <div className="settings-row">
@@ -1220,7 +1241,7 @@ export default function App() {
                   </div>
 
                   <div className="environment-details">
-                    <div><span>Environment</span><strong>Local development</strong></div>
+                    <div><span>Environment</span><strong>Connected control plane</strong></div>
                     <div><span>API endpoint</span><strong>{API}</strong></div>
                     <div><span>Projects loaded</span><strong>{projects.length}</strong></div>
                     <div>
@@ -1236,12 +1257,12 @@ export default function App() {
                 <div>
                   <strong>Build, ship, and stay in control.</strong>
                   <p>
-                    DeployPilot v0.1 provides a central workspace for projects
-                    and deployment lifecycle records. VPS agents and automated
-                    builds are planned for upcoming releases.
+                    DeployPilot v0.2 brings projects, connected agents, Docker-based
+                    builds, deployment health checks, operational logs and rollback
+                    into one self-hosted control plane.
                   </p>
                 </div>
-                <span className="tag">V0.1 FOUNDATION</span>
+                <span className="tag">V0.2 · SELF-HOSTED</span>
               </section>
             </>
           )}
@@ -1662,6 +1683,49 @@ export default function App() {
         </div>
       )}
 
+
+      {editingAgent && (
+        <div
+          className="modal-backdrop"
+          onMouseDown={e => {
+            if (e.target === e.currentTarget && !renamingAgent) setEditingAgent(null)
+          }}
+        >
+          <form className="modal agent-rename-modal" onSubmit={renameAgent}>
+            <div className="modal-head">
+              <div>
+                <div className="eyebrow">AGENT SETTINGS</div>
+                <h2>Rename agent</h2>
+                <p className="modal-subtitle">Change the display name without changing its credentials or connection.</p>
+              </div>
+              <button type="button" className="icon-btn" aria-label="Close rename dialog" disabled={renamingAgent} onClick={() => setEditingAgent(null)}>
+                <X size={17} />
+              </button>
+            </div>
+            <label>
+              Agent name
+              <input
+                autoFocus
+                value={editAgentName}
+                onChange={e => setEditAgentName(e.target.value)}
+                placeholder="e.g. selim-wsl-agent"
+                maxLength={120}
+                required
+              />
+            </label>
+            {agentRenameError && <div className="alert"><span><AlertCircle size={14} /> {agentRenameError}</span></div>}
+            <div className="modal-note">
+              <ShieldCheck size={15} /> Renaming only updates the label shown in DeployPilot. The agent token and current connection remain unchanged.
+            </div>
+            <div className="modal-actions">
+              <button type="button" className="secondary" disabled={renamingAgent} onClick={() => setEditingAgent(null)}>Cancel</button>
+              <button className="primary" disabled={renamingAgent || !editAgentName.trim()}>
+                {renamingAgent ? 'Saving…' : 'Save name'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {showAgentRegister && (
         <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget && !registeredAgent) setShowAgentRegister(false) }}>
