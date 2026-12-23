@@ -65,7 +65,7 @@ func (c *Client) Deploy(ctx context.Context, taskID string, p DeploymentTask, gi
   if err != nil { return nil, fmt.Errorf("create temporary Git credential directory: %w", err) }
   defer os.RemoveAll(gitAuthDir)
   if err := os.Chmod(gitAuthDir, 0o700); err != nil { return nil, fmt.Errorf("secure temporary Git credential directory: %w", err) }
-  credentials := "https://x-access-token:" + gitToken + "@github.com\\n"
+  credentials := "https://x-access-token:" + gitToken + "@github.com\n"
   credentialsPath := filepath.Join(gitAuthDir, ".git-credentials")
   if err := os.WriteFile(credentialsPath, []byte(credentials), 0o600); err != nil {
    return nil, fmt.Errorf("write temporary Git credentials: %w", err)
