@@ -1499,6 +1499,43 @@ footer span {
   border-top: 1px solid #293548;
 }
 
+.panel-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.github-import-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 4px 0 18px;
+}
+
+.github-import-actions a {
+  text-decoration: none;
+}
+
+.inline-warning {
+  padding: 11px 12px;
+  margin: 4px 0 18px;
+  color: #e4bf83;
+  background: rgba(220, 167, 76, .08);
+  border: 1px solid rgba(220, 167, 76, .2);
+  border-radius: 8px;
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+@media (max-width: 760px) {
+  .panel-actions {
+    justify-content: flex-start;
+  }
+}
+
 /* =========================================
    DEPLOYMENT DETAILS
    ========================================= */
