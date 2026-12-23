@@ -91,3 +91,43 @@ func TestValidProjectRuntimeConfig(t *testing.T) {
 		}
 	}
 }
+
+func TestValidGitBranch(t *testing.T) {
+	valid := []string{
+		"main",
+		"feature/add-runtime-settings",
+		"release/2026-12",
+		"feature/api.v2",
+	}
+	for _, branch := range valid {
+		if !validGitBranch(branch) {
+			t.Errorf("expected branch to be accepted: %q", branch)
+		}
+	}
+
+	invalid := []string{
+		"",
+		"@",
+		"-main",
+		"/main",
+		"main/",
+		"main//next",
+		"main..next",
+		"main@{next}",
+		".hidden",
+		"feature/.hidden",
+		"release/v1.lock",
+		"branch.",
+		"branch name",
+		"branch?query",
+		"branch[one]",
+		"branch\\\\name",
+		"branch\\nname",
+		strings.Repeat("a", 121),
+	}
+	for _, branch := range invalid {
+		if validGitBranch(branch) {
+			t.Errorf("expected branch to be rejected: %q", branch)
+		}
+	}
+}
