@@ -35,6 +35,9 @@ type Project = {
   name: string
   repository_url: string
   default_branch: string
+  container_port: number
+  host_port: number
+  health_check_path: string
   created_at: string
 }
 
@@ -159,6 +162,9 @@ export default function App() {
   const [name, setName] = useState('')
   const [repo, setRepo] = useState('')
   const [branch, setBranch] = useState('main')
+  const [containerPort, setContainerPort] = useState('3000')
+  const [hostPort, setHostPort] = useState('0')
+  const [healthCheckPath, setHealthCheckPath] = useState('/')
   const [creating, setCreating] = useState(false)
 
   const [showDeployment, setShowDeployment] = useState(false)
@@ -234,6 +240,13 @@ export default function App() {
   useEffect(() => {
     if (adminKey) void refresh()
     else setLoading(false)
+  }, [])
+
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      if (window.sessionStorage.getItem('deploypilot.adminKey')) void refresh()
+    }, 10000)
+    return () => window.clearInterval(interval)
   }, [])
 
   const healthy = deployments.filter(d => d.status === 'healthy').length
@@ -364,12 +377,18 @@ export default function App() {
           name,
           repository_url: repo,
           default_branch: branch,
+          container_port: Number(containerPort),
+          host_port: Number(hostPort),
+          health_check_path: healthCheckPath.trim(),
         }),
       })
 
       setName('')
       setRepo('')
       setBranch('main')
+      setContainerPort('3000')
+      setHostPort('0')
+      setHealthCheckPath('/')
       setShowCreate(false)
       await refresh()
     } catch (e) {
@@ -519,7 +538,7 @@ export default function App() {
           </div>
 
           <div className="top-actions">
-            <span className="env"><i /> LOCAL ENVIRONMENT</span>
+            <span className="env"><i /> API · {new URL(API).host}</span>
 
             <button
               className={`icon-btn ${refreshing ? 'is-refreshing' : ''}`}
@@ -1106,9 +1125,45 @@ export default function App() {
               />
             </label>
 
+            <div className="form-grid">
+              <label>
+                Container port
+                <input
+                  type="number"
+                  min={1}
+                  max={65535}
+                  value={containerPort}
+                  onChange={e => setContainerPort(e.target.value)}
+                  required
+                />
+              </label>
+              <label>
+                Host port (0 = automatic)
+                <input
+                  type="number"
+                  min={0}
+                  max={65535}
+                  value={hostPort}
+                  onChange={e => setHostPort(e.target.value)}
+                  required
+                />
+              </label>
+            </div>
+
+            <label>
+              Health check path
+              <input
+                value={healthCheckPath}
+                onChange={e => setHealthCheckPath(e.target.value)}
+                placeholder="/health"
+                maxLength={255}
+                required
+              />
+            </label>
+
             <div className="modal-note">
-              <Github size={15} />
-              v0.2 supports public HTTPS GitHub repositories. A connected agent with Git and Docker must be online before deployment.
+              <ShieldCheck size={15} />
+              DeployPilot builds the repository's root Dockerfile, maps the selected container port, and requires this path to return HTTP 2xx before marking a deployment healthy.
             </div>
 
             <div className="modal-actions">
