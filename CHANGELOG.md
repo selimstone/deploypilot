@@ -1,27 +1,29 @@
 # Changelog
 
-## Unreleased — GitHub App and project runtime controls
+## 0.3.0 — GitHub integration and deployment runtime
 
-- Added project-specific container port, host port and health-check path settings, including create/import forms and edit controls.
-- Added ten-second dashboard refresh for deployment and Agent state.
-- Added optional GitHub App RS256 JWT authentication, installation listing and repository pagination.
-- Added GitHub App repository import for selected installations.
-- Added short-lived installation-token requests scoped to the Agent's active deployment task.
-- Added private GitHub repository checkout using temporary credential files outside the Docker build context; credentials are removed immediately after source checkout.
-- Added migration linking projects to GitHub App installations.
-- Added regression/integration tests for App configuration, repository import, installation credentials and Agent authorization.
+- Added optional GitHub App installation support and repository import, including short-lived installation tokens for deployment checkouts.
+- Added project-level container port, host port and HTTP health-check configuration.
+- Improved Agent task handling with leased polling, heartbeats, retry limits and recovery of the previous healthy container when a replacement fails.
+- Added deployment logs, public application URLs and rollback controls.
+- Added agent rename controls and dashboard interaction polish.
+- Fixed source checkout to clone the repository before resolving the requested commit, supporting abbreviated commit SHAs that are not advertised as remote refs.
+- Verified a live deployment from a public GitHub repository: Docker image build, container startup, public HTTP response and a successful `/health` check.
+- Updated dashboard metadata, favicon, responsive browser identity and release version.
 
 ## 0.2.0 — Agent-driven deployments
 
 - Added admin API bearer authentication and explicit CORS origins.
-- Added one-time VPS agent registration, hashed credentials and revocation.
+- Added one-time Agent registration, hashed credentials and revocation.
 - Added PostgreSQL-backed leased task polling with retries and heartbeats.
-- Added a Go agent that checks out public GitHub commits and builds Docker images.
-- Added health-checked container replacement and previous-container rollback.
-- Added deployment log events and public application URLs.
-- Connected the dashboard Servers page, credential settings and deployment details.
-- Added systemd service example, Docker Compose secrets and Go 1.26 CI checks.
+- Added Docker image builds, health-checked container replacement and previous-container rollback.
+- Added deployment log events, public application URLs and the first operational dashboard.
+- Added systemd service examples, Docker Compose configuration and Go CI checks.
 
-### Scope
+## 0.1.0 — Initial foundation
 
-DeployPilot remains a single-workspace self-hosted control plane. It supports public GitHub repositories by default and private repositories when the optional GitHub App is correctly configured and installed. It does not yet provide multi-tenant isolation, build sandboxing, registry push, application environment-secret injection, automatic DNS, or built-in TLS termination. See README for deployment safety and network requirements.
+- Established the DeployPilot repository and initial control-plane foundation.
+
+## Scope
+
+DeployPilot is a single-workspace self-hosted control plane. It does not currently provide multi-tenant isolation, build sandboxing, registry push, application environment-secret injection, automatic DNS management or built-in TLS termination. See the README for deployment safety and network requirements.

@@ -669,7 +669,7 @@ export default function App() {
         <div className="brand">
           <div className="brand-mark"><Rocket size={19} /></div>
           <span>deploy<span className="brand-light">pilot</span></span>
-          <span className="version">0.2</span>
+          <span className="version">0.3</span>
         </div>
 
         <div className="workspace">
@@ -999,7 +999,7 @@ export default function App() {
                       <strong>Version</strong>
                       <span>Current application release</span>
                     </div>
-                    <strong className="settings-value">0.2.0</strong>
+                    <strong className="settings-value">0.3.0</strong>
                   </div>
 
                   <div className="settings-row">
