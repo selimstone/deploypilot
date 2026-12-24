@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0 — Workspace credential management
+
+- Added a Developer Center for workspace Admin Key and Agent Registration Secret lifecycle management.
+- Added cryptographically secure credential generation, SHA-256 hash-only persistence, one-time display, rotation and registration-secret revocation.
+- Separated workspace administration, Agent enrollment and individual Agent runtime authentication.
+- Added rate-limited credential mutations and explicit Admin Key checks for Agent management routes.
+- Added responsive credential management UI and dedicated SEO-ready setup guides.
+
+
 ## 0.3.0 — GitHub integration and deployment runtime
 
 - Added optional GitHub App installation support and repository import, including short-lived installation tokens for deployment checkouts.
