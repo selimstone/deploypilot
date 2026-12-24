@@ -60,8 +60,9 @@ export default function DeveloperCenter({
       const value = body.credential as string
       onCredentialUpdate(kind, value)
       setRevealed({ kind, value })
+      if (kind === 'admin') setAdminStatus({ configured: true, source: 'dashboard', rotatable: true })
+      else setRegistrationStatus({ configured: true, source: 'dashboard', rotatable: true })
       setNotice(kind === 'admin' ? 'Admin Key rotated. The previous key is no longer valid.' : 'Registration Secret rotated. New agent registrations must use this value.')
-      await loadStatus()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Credential rotation failed')
     } finally {
@@ -84,8 +85,8 @@ export default function DeveloperCenter({
       const body = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(body?.error?.message || 'Could not revoke secret')
       onCredentialUpdate('registration', '')
+      setRegistrationStatus({ configured: false, source: 'dashboard', rotatable: true })
       setNotice('Agent Registration Secret revoked. Existing Agent Tokens are not affected.')
-      await loadStatus()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not revoke secret')
     } finally {
@@ -149,7 +150,7 @@ export default function DeveloperCenter({
           <h3>Agent Registration Secret</h3>
           <p>Required only when registering a new Agent. It does not authorize dashboard APIs or authenticate an already registered Agent.</p>
           <div className="developer-meta"><span>Current source</span><strong>{sourceLabel(registrationStatus)}</strong></div>
-          <div className="developer-meta"><span>Existing Agents</span><strong>Unaffected by rotation</strong></div>
+          <div className="developer-meta"><span>Dashboard session</span><strong>{registrationSecret ? 'Secret saved in this browser' : 'Secret not saved in this browser'}</strong></div>
           <div className="developer-card-actions">
             <button className="primary developer-action" disabled={!adminKey || busy !== null} onClick={() => void rotate('registration')}>
               <RefreshCw size={15} /> {busy === 'registration' ? 'Generating…' : 'Generate / rotate secret'}
