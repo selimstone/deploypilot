@@ -43,8 +43,8 @@ func withAdminAuth(db *pgxpool.Pool, bootstrapSecret string, next http.Handler) 
 }
 
 func isAgentAdminAuthExemptPath(path string) bool {
-	// Agent registration is authenticated by its dedicated X-Registration-Secret,
-	// so it must not be blocked by the workspace Admin Key middleware.
+	// Registration uses its dedicated registration secret. Runtime routes use
+	// the individual Agent token, never the workspace Admin Key.
 	if path == "/api/v1/agents/register" || path == "/api/v1/agents/me" || path == "/api/v1/agents/tasks/claim" {
 		return true
 	}
@@ -57,7 +57,7 @@ func isAgentAdminAuthExemptPath(path string) bool {
 		return false
 	}
 	switch parts[1] {
-	case "start", "heartbeat", "result", "events":
+	case "start", "heartbeat", "result", "events", "github-token":
 		return true
 	default:
 		return false
