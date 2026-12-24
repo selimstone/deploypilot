@@ -29,6 +29,8 @@ import {
   ExternalLink,
 } from 'lucide-react'
 
+import DeveloperCenter from './DeveloperCenter'
+
 const API = import.meta.env.VITE_API_URL || 'http://localhost:8080'
 
 type Project = {
@@ -331,20 +333,21 @@ export default function App() {
   function saveCredentials() {
     const adminValue = adminKeyDraft.trim()
     const registrationValue = registrationSecretDraft.trim()
-    if (!adminValue || !registrationValue) {
-      setError('Both API credentials are required.')
+    if (!adminValue) {
+      setError('An Admin API key is required to connect.')
       return
     }
-    if (adminValue.length < 32 || registrationValue.length < 32) {
-      setError('Both secrets must contain at least 32 characters.')
+    if (adminValue.length < 32 || (registrationValue && registrationValue.length < 32)) {
+      setError('Credentials must contain at least 32 characters.')
       return
     }
-    if (adminValue === registrationValue) {
+    if (registrationValue && adminValue === registrationValue) {
       setError('Admin API key and agent registration secret must be different.')
       return
     }
     window.sessionStorage.setItem('deploypilot.adminKey', adminValue)
-    window.sessionStorage.setItem('deploypilot.registrationSecret', registrationValue)
+    if (registrationValue) window.sessionStorage.setItem('deploypilot.registrationSecret', registrationValue)
+    else window.sessionStorage.removeItem('deploypilot.registrationSecret')
     setAdminKey(adminValue)
     setRegistrationSecret(registrationValue)
     setError('')
@@ -660,6 +663,7 @@ export default function App() {
     { name: 'Projects', icon: Box },
     { name: 'Deployments', icon: Activity },
     { name: 'Servers', icon: Server },
+    { name: 'Developer Center', icon: ShieldCheck },
     { name: 'Settings', icon: Settings2 },
   ]
 
@@ -767,7 +771,7 @@ export default function App() {
               >
                 <Plus size={16} /> New deployment
               </button>
-              ) : active !== 'Servers' && active !== 'Settings' ? (
+              ) : active !== 'Servers' && active !== 'Settings' && active !== 'Developer Center' ? (
               <button className="primary" onClick={() => setShowCreate(true)}>
                 <Plus size={16} /> New project
               </button>
@@ -782,7 +786,25 @@ export default function App() {
           )}
 
 
-{active === 'Servers' ? (
+{active === 'Developer Center' ? (
+  <DeveloperCenter
+    api={API}
+    adminKey={adminKey}
+    registrationSecret={registrationSecret}
+    onCredentialUpdate={(kind, value) => {
+      if (kind === 'admin') {
+        window.sessionStorage.setItem('deploypilot.adminKey', value)
+        setAdminKey(value)
+        setAdminKeyDraft(value)
+      } else {
+        if (value) window.sessionStorage.setItem('deploypilot.registrationSecret', value)
+        else window.sessionStorage.removeItem('deploypilot.registrationSecret')
+        setRegistrationSecret(value)
+        setRegistrationSecretDraft(value)
+      }
+    }}
+  />
+  ) : active === 'Servers' ? (
   <div className="servers-page">
     <section className="servers-overview">
       <div className="servers-overview-icon"><Server size={24} /></div>
