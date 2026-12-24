@@ -9,7 +9,6 @@ func TestIsAgentAdminAuthExemptPath(t *testing.T) {
 		path string
 		want bool
 	}{
-		{name: "registration uses its own secret", path: "/api/v1/agents/register", want: true},
 		{name: "agent identity uses agent token", path: "/api/v1/agents/me", want: true},
 		{name: "agent task claim uses agent token", path: "/api/v1/agents/tasks/claim", want: true},
 		{name: "agent start uses agent token", path: "/api/v1/agents/tasks/" + agentID + "/start", want: true},
@@ -17,6 +16,7 @@ func TestIsAgentAdminAuthExemptPath(t *testing.T) {
 		{name: "agent result uses agent token", path: "/api/v1/agents/tasks/" + agentID + "/result", want: true},
 		{name: "agent events use agent token", path: "/api/v1/agents/tasks/" + agentID + "/events", want: true},
 		{name: "GitHub token uses agent token", path: "/api/v1/agents/tasks/" + agentID + "/github-token", want: true},
+		{name: "registration still requires Admin Key", path: "/api/v1/agents/register", want: false},
 		{name: "agent inventory still requires admin auth", path: "/api/v1/agents", want: false},
 		{name: "agent management still requires admin auth", path: "/api/v1/agents/" + agentID, want: false},
 		{name: "unknown agent action is not exempt", path: "/api/v1/agents/" + agentID + "/rename", want: false},
