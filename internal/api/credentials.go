@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const (
@@ -59,10 +60,10 @@ func (c credentialRoutes) status(w http.ResponseWriter, r *http.Request) {
 }
 
 func credentialStatus(r *http.Request, db *pgxpool.Pool, kind string) (bool, string) {
-	var revoked *time.Time
+	var revoked pgtype.Timestamptz
 	err := db.QueryRow(r.Context(), "SELECT revoked_at FROM workspace_credentials WHERE credential_type=$1", kind).Scan(&revoked)
 	if err == nil {
-		return revoked == nil, "dashboard"
+		return !revoked.Valid, "dashboard"
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return false, "unavailable"
@@ -143,10 +144,10 @@ func credentialMatches(ctx context.Context, db *pgxpool.Pool, kind, provided, bo
 		return false
 	}
 	var stored string
-	var revoked *time.Time
+	var revoked pgtype.Timestamptz
 	err := db.QueryRow(ctx, "SELECT secret_hash, revoked_at FROM workspace_credentials WHERE credential_type=$1", kind).Scan(&stored, &revoked)
 	if err == nil {
-		if revoked != nil {
+		if revoked.Valid {
 			return false
 		}
 		sum := sha256.Sum256([]byte(provided))
