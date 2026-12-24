@@ -26,6 +26,11 @@ jobs:
         run: |
           VERSION="$(node -p "require('./apps/dashboard/package.json').version")"
           TAG="v${VERSION}"
+          NOTES_FILE="RELEASE_NOTES_${TAG}.md"
+          if [ ! -f "$NOTES_FILE" ]; then
+            echo "Missing release notes: $NOTES_FILE" >&2
+            exit 1
+          fi
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG already exists; skipping."
             exit 0
@@ -33,4 +38,4 @@ jobs:
           gh release create "$TAG" \
             --target "$TARGET_SHA" \
             --title "DeployPilot $TAG" \
-            --notes-file RELEASE_NOTES_v0.4.0.md
+            --notes-file "$NOTES_FILE"
