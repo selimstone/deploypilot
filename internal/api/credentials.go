@@ -1,7 +1,7 @@
 package api
 
 import (
-	"crypto/rand"
+	"context"\n\t"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -137,13 +137,13 @@ func allowCredentialMutation(r *http.Request, kind string) bool {
 	return true
 }
 
-func credentialMatches(db *pgxpool.Pool, kind, provided, bootstrap string) bool {
+func credentialMatches(ctx context.Context, db *pgxpool.Pool, kind, provided, bootstrap string) bool {
 	if strings.TrimSpace(provided) == "" {
 		return false
 	}
 	var stored string
 	var revoked *time.Time
-	err := db.QueryRow(rContext(), "SELECT secret_hash, revoked_at FROM workspace_credentials WHERE credential_type=$1", kind).Scan(&stored, &revoked)
+	err := db.QueryRow(ctx, "SELECT secret_hash, revoked_at FROM workspace_credentials WHERE credential_type=$1", kind).Scan(&stored, &revoked)
 	if err == nil {
 		if revoked != nil {
 			return false
