@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { AlertTriangle, BookOpen, Check, Copy, KeyRound, RefreshCw, ShieldCheck, Trash2, ExternalLink, LockKeyhole } from 'lucide-react'
 
 type CredentialKind = 'admin' | 'registration'
-type CredentialStatus = { configured: boolean; source: 'environment' | 'dashboard' | 'unavailable'; rotatable: boolean }
+type CredentialStatus = { configured: boolean; source: 'environment' | 'dashboard' | 'unavailable' | 'not_configured'; rotatable: boolean }
 
 export default function DeveloperCenter({
   api,
