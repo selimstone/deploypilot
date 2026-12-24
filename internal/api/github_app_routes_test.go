@@ -175,7 +175,7 @@ func TestAgentGitHubTokenRouteReturnsShortLivedInstallationToken(t *testing.T) {
 
 	base := New(db)
 	base = WithAgentRoutes(db, registrationSecret, base)
-	base = WithAgentTaskRoutes(db, registrationSecret, base)
+	base = WithAgentTaskRoutes(db, base)
 	handler := WithAgentGitHubCredentialRoutes(db, fake, base)
 	handler = WithGitHubAppRoutes(db, fake, "deploypilotv22", handler)
 	handler = WithDeploymentRoutes(db, handler)

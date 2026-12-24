@@ -29,6 +29,8 @@ import {
   ExternalLink,
 } from 'lucide-react'
 
+import DeveloperCenter from './DeveloperCenter'
+
 const API = import.meta.env.VITE_API_URL || 'http://localhost:8080'
 
 type Project = {
@@ -106,12 +108,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     ? window.sessionStorage.getItem('deploypilot.adminKey') || ''
     : ''
   const registrationSecret = typeof window !== 'undefined'
-    ? window.sessionStorage.getItem('deploypilot.registrationSecret') || adminKey
-    : adminKey
-  const needsRegistrationSecret =
-    path === '/api/v1/agents' ||
-    path === '/api/v1/agents/register' ||
-    /^\/api\/v1\/agents\/[0-9a-f-]{36}$/i.test(path)
+    ? window.sessionStorage.getItem('deploypilot.registrationSecret') || ''
+    : ''
+  const needsRegistrationSecret = path === '/api/v1/agents/register'
   const response = await fetch(`${API}${path}`, {
     ...init,
     headers: {
@@ -169,7 +168,7 @@ function statusLabel(status: string) {
 export default function App() {
   const [projects, setProjects] = useState<Project[]>([])
   const [deployments, setDeployments] = useState<Deployment[]>([])
-  const [active, setActive] = useState('Overview')
+  const [active, setActive] = useState(() => typeof window !== 'undefined' && window.location.hash === '#developer-center' ? 'Developer Center' : 'Overview')
 
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -331,20 +330,21 @@ export default function App() {
   function saveCredentials() {
     const adminValue = adminKeyDraft.trim()
     const registrationValue = registrationSecretDraft.trim()
-    if (!adminValue || !registrationValue) {
-      setError('Both API credentials are required.')
+    if (!adminValue) {
+      setError('An Admin API key is required to connect.')
       return
     }
-    if (adminValue.length < 32 || registrationValue.length < 32) {
-      setError('Both secrets must contain at least 32 characters.')
+    if (adminValue.length < 32 || (registrationValue && registrationValue.length < 32)) {
+      setError('Credentials must contain at least 32 characters.')
       return
     }
-    if (adminValue === registrationValue) {
+    if (registrationValue && adminValue === registrationValue) {
       setError('Admin API key and agent registration secret must be different.')
       return
     }
     window.sessionStorage.setItem('deploypilot.adminKey', adminValue)
-    window.sessionStorage.setItem('deploypilot.registrationSecret', registrationValue)
+    if (registrationValue) window.sessionStorage.setItem('deploypilot.registrationSecret', registrationValue)
+    else window.sessionStorage.removeItem('deploypilot.registrationSecret')
     setAdminKey(adminValue)
     setRegistrationSecret(registrationValue)
     setError('')
@@ -660,6 +660,7 @@ export default function App() {
     { name: 'Projects', icon: Box },
     { name: 'Deployments', icon: Activity },
     { name: 'Servers', icon: Server },
+    { name: 'Developer Center', icon: ShieldCheck },
     { name: 'Settings', icon: Settings2 },
   ]
 
@@ -669,7 +670,7 @@ export default function App() {
         <div className="brand">
           <div className="brand-mark"><Rocket size={19} /></div>
           <span>deploy<span className="brand-light">pilot</span></span>
-          <span className="version">0.3</span>
+          <span className="version">0.4</span>
         </div>
 
         <div className="workspace">
@@ -689,6 +690,8 @@ export default function App() {
             className={`nav-item ${active === item.name ? 'selected' : ''}`}
             onClick={() => {
               setActive(item.name)
+              if (item.name === 'Developer Center') window.location.hash = 'developer-center'
+              else if (window.location.hash) window.history.replaceState(null, '', window.location.pathname + window.location.search)
               setSearch('')
             }}
           >
@@ -767,7 +770,7 @@ export default function App() {
               >
                 <Plus size={16} /> New deployment
               </button>
-              ) : active !== 'Servers' && active !== 'Settings' ? (
+              ) : active !== 'Servers' && active !== 'Settings' && active !== 'Developer Center' ? (
               <button className="primary" onClick={() => setShowCreate(true)}>
                 <Plus size={16} /> New project
               </button>
@@ -782,7 +785,25 @@ export default function App() {
           )}
 
 
-{active === 'Servers' ? (
+{active === 'Developer Center' ? (
+  <DeveloperCenter
+    api={API}
+    adminKey={adminKey}
+    registrationSecret={registrationSecret}
+    onCredentialUpdate={(kind, value) => {
+      if (kind === 'admin') {
+        window.sessionStorage.setItem('deploypilot.adminKey', value)
+        setAdminKey(value)
+        setAdminKeyDraft(value)
+      } else {
+        if (value) window.sessionStorage.setItem('deploypilot.registrationSecret', value)
+        else window.sessionStorage.removeItem('deploypilot.registrationSecret')
+        setRegistrationSecret(value)
+        setRegistrationSecretDraft(value)
+      }
+    }}
+  />
+  ) : active === 'Servers' ? (
   <div className="servers-page">
     <section className="servers-overview">
       <div className="servers-overview-icon"><Server size={24} /></div>
@@ -857,7 +878,7 @@ export default function App() {
                 <div className="panel-head">
                   <div>
                     <h2>API security</h2>
-                    <p>Credentials are kept in this browser session and are not bundled into the dashboard build.</p>
+                    <p>The Admin Key is required to connect. The Agent Registration Secret can be generated later in Developer Center. Both remain in this browser session only.</p>
                   </div>
                   <ShieldCheck size={17} className="muted-icon" />
                 </div>
@@ -868,7 +889,8 @@ export default function App() {
                   </label>
                   <label className="settings-row" style={{ alignItems: 'stretch', flexDirection: 'column' }}>
                     <strong>Agent registration secret</strong>
-                    <input type="password" autoComplete="off" value={registrationSecretDraft} onChange={e => setRegistrationSecretDraft(e.target.value)} placeholder="Paste a different AGENT_REGISTRATION_SECRET" />
+                    <input type="password" autoComplete="off" value={registrationSecretDraft} onChange={e => setRegistrationSecretDraft(e.target.value)} placeholder="Optional — generate it in Developer Center" />
+                    <span>Connect with the Admin Key first. You can create or rotate this secret in Developer Center.</span>
                   </label>
                 </div>
                 <div className="settings-footer">
@@ -999,7 +1021,7 @@ export default function App() {
                       <strong>Version</strong>
                       <span>Current application release</span>
                     </div>
-                    <strong className="settings-value">0.3.0</strong>
+                    <strong className="settings-value">0.4.0</strong>
                   </div>
 
                   <div className="settings-row">

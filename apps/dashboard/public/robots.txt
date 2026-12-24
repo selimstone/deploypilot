@@ -1,2 +1,3 @@
 User-agent: *
 Allow: /
+Sitemap: https://deploypilot-dashboard.vercel.app/sitemap.xml

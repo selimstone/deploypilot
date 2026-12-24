@@ -81,8 +81,8 @@ func WithAgentRoutes(db *pgxpool.Pool, secret string, next http.Handler) http.Ha
 	})
 }
 
-func (a agentRoutes) admin(w http.ResponseWriter, r *http.Request) bool {
-	if !secureSecretEqual(r.Header.Get("X-Registration-Secret"), a.secret) {
+func (a agentRoutes) registration(w http.ResponseWriter, r *http.Request) bool {
+	if !credentialMatches(r.Context(), a.db, credentialAgentRegistration, r.Header.Get("X-Registration-Secret"), a.secret) {
 		writeAgentErr(w, http.StatusUnauthorized, "unauthorized", "Invalid registration secret")
 		return false
 	}
@@ -90,7 +90,7 @@ func (a agentRoutes) admin(w http.ResponseWriter, r *http.Request) bool {
 }
 
 func (a agentRoutes) register(w http.ResponseWriter, r *http.Request) {
-	if !a.admin(w, r) {
+	if !a.registration(w, r) {
 		return
 	}
 	var in struct {
@@ -131,11 +131,7 @@ func (a agentRoutes) register(w http.ResponseWriter, r *http.Request) {
 	writeAgentJSON(w, http.StatusCreated, map[string]any{"id": id, "name": name, "hostname": hostname, "token": token, "created_at": created})
 }
 
-func (a agentRoutes) list(w http.ResponseWriter, r *http.Request) {
-	if !a.admin(w, r) {
-		return
-	}
-	rows, err := a.db.Query(r.Context(), `SELECT id::text,name,hostname,status,created_at,last_seen_at,revoked_at FROM agents ORDER BY created_at DESC`)
+func (a agentRoutes) list(w http.ResponseWriter, r *http.Request) {	rows, err := a.db.Query(r.Context(), `SELECT id::text,name,hostname,status,created_at,last_seen_at,revoked_at FROM agents ORDER BY created_at DESC`)
 	if err != nil {
 		writeAgentErr(w, http.StatusInternalServerError, "database_error", "Could not list agents")
 		return
@@ -169,11 +165,7 @@ func (a agentRoutes) list(w http.ResponseWriter, r *http.Request) {
 	writeAgentJSON(w, http.StatusOK, map[string]any{"agents": items, "count": len(items)})
 }
 
-func (a agentRoutes) rename(w http.ResponseWriter, r *http.Request, id string) {
-	if !a.admin(w, r) {
-		return
-	}
-	var in struct {
+func (a agentRoutes) rename(w http.ResponseWriter, r *http.Request, id string) {	var in struct {
 		Name string `json:"name"`
 	}
 	if !decodeAgent(w, r, &in) {
@@ -210,11 +202,7 @@ func (a agentRoutes) rename(w http.ResponseWriter, r *http.Request, id string) {
 	writeAgentJSON(w, http.StatusOK, x)
 }
 
-func (a agentRoutes) revoke(w http.ResponseWriter, r *http.Request, id string) {
-	if !a.admin(w, r) {
-		return
-	}
-	var item agentRow
+func (a agentRoutes) revoke(w http.ResponseWriter, r *http.Request, id string) {	var item agentRow
 	var revoked time.Time
 	err := a.db.QueryRow(r.Context(), `UPDATE agents SET status='revoked',revoked_at=NOW() WHERE id=$1::uuid AND status='active' RETURNING id::text,name,status,created_at,revoked_at`, id).Scan(&item.ID, &item.Name, &item.Status, &item.CreatedAt, &revoked)
 	if errors.Is(err, pgx.ErrNoRows) {
