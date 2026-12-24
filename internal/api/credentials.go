@@ -96,7 +96,7 @@ func (c credentialRoutes) rotate(w http.ResponseWriter, r *http.Request, kind st
 		writeAgentErr(w, http.StatusInternalServerError, "internal_error", "Could not generate credential")
 		return
 	}
-	_, err := c.db.Exec(r.Context(), `
+	_, err = c.db.Exec(r.Context(), `
 		INSERT INTO workspace_credentials(credential_type, secret_hash, revoked_at, created_at, updated_at)
 		VALUES($1, $2, NULL, NOW(), NOW())
 		ON CONFLICT(credential_type) DO UPDATE
