@@ -51,7 +51,7 @@ func New() (*Runtime, error) {
 	}
 
 	h := api.New(db)
-	h = api.WithCredentialRoutes(db, h)
+	h = api.WithCredentialRoutes(db, cfg.AdminAPIKey, cfg.AgentRegistrationSecret, h)
 	h = api.WithAgentRoutes(db, cfg.AgentRegistrationSecret, h)
 	h = api.WithAgentTaskRoutes(db, h)
 	h = api.WithAgentGitHubCredentialRoutes(db, githubApp, h)
