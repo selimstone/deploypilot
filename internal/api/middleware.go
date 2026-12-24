@@ -25,7 +25,7 @@ func withAdminAuth(db *pgxpool.Pool, bootstrapSecret string, next http.Handler) 
 			return
 		}
 		provided := readBearerToken(r)
-		valid := secureSecretEqual(provided, bootstrapSecret)
+		valid := strings.TrimSpace(bootstrapSecret) != "" && secureSecretEqual(provided, bootstrapSecret)
 		if db != nil {
 			valid = credentialMatches(r.Context(), db, credentialAdminKey, provided, bootstrapSecret)
 		}
