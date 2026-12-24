@@ -28,7 +28,7 @@ DeployPilot v0.4.0 adds a secure, integrated credential lifecycle to the dashboa
 
 ## Upgrade and security notes
 
-- A fresh installation still needs independently generated server-side bootstrap values for `ADMIN_API_KEY` and `AGENT_REGISTRATION_SECRET`. Connect the dashboard with the Admin Key first; the registration secret can be left blank and generated in Developer Center.
+- A fresh installation requires a server-side bootstrap `ADMIN_API_KEY`. `AGENT_REGISTRATION_SECRET` is optional at startup and can be generated in Developer Center after connecting.
 - After Admin Key rotation, the new database hash is authoritative and the old environment bootstrap key is no longer accepted.
 - Revoking the Agent Registration Secret blocks new Agent enrollments. Already registered Agents continue to work with their individual Agent Tokens.
 - Agent registration now requires both `Authorization: Bearer <ADMIN_API_KEY>` and `X-Registration-Secret: <AGENT_REGISTRATION_SECRET>`.
