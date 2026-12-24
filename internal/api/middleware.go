@@ -43,9 +43,9 @@ func withAdminAuth(db *pgxpool.Pool, bootstrapSecret string, next http.Handler) 
 }
 
 func isAgentAdminAuthExemptPath(path string) bool {
-	// Registration uses its dedicated registration secret. Runtime routes use
-	// the individual Agent token, never the workspace Admin Key.
-	if path == "/api/v1/agents/register" || path == "/api/v1/agents/me" || path == "/api/v1/agents/tasks/claim" {
+	// Agent identity and task runtime routes use each Agent's individual token.
+	// Registration and workspace/Agent management still require the Admin Key.
+	if path == "/api/v1/agents/me" || path == "/api/v1/agents/tasks/claim" {
 		return true
 	}
 	const prefix = "/api/v1/agents/tasks/"
