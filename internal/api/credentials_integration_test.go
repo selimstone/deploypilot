@@ -38,7 +38,7 @@ func TestCredentialManagementLifecycle(t *testing.T) {
 	const bootstrapAdmin = "ci-bootstrap-admin-key-which-is-at-least-32-bytes"
 	const bootstrapRegistration = "ci-bootstrap-registration-secret-at-least-32-bytes"
 	handler := WithDatabaseAdminAuth(db, bootstrapAdmin,
-		WithCredentialRoutes(db, http.NotFoundHandler()))
+		WithCredentialRoutes(db, bootstrapAdmin, bootstrapRegistration, http.NotFoundHandler()))
 
 	call := func(method, path, bearer string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, strings.NewReader("{}"))
