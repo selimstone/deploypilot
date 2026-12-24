@@ -57,7 +57,7 @@ func New() (*Runtime, error) {
 	h = api.WithAgentGitHubCredentialRoutes(db, githubApp, h)
 	h = api.WithGitHubAppRoutes(db, githubApp, cfg.GitHubAppSlug, h)
 	h = api.WithDeploymentRoutes(db, h)
-	h = api.WithAdminAuth(db, cfg.AdminAPIKey, h)
+	h = api.WithDatabaseAdminAuth(db, cfg.AdminAPIKey, h)
 	h = api.WithCORS(cfg.AllowedOrigins, h)
 
 	return &Runtime{Handler: h, Port: cfg.Port, db: db}, nil
