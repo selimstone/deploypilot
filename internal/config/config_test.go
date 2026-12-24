@@ -59,3 +59,24 @@ func TestGitHubAppConfigurationAccepted(t *testing.T) {
 		t.Fatalf("unexpected GitHub App configuration: %+v", cfg)
 	}
 }
+
+
+func TestAgentRegistrationSecretIsOptional(t *testing.T) {
+	setRequiredConfig(t)
+	t.Setenv("AGENT_REGISTRATION_SECRET", "")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() without bootstrap registration secret: %v", err)
+	}
+	if cfg.AgentRegistrationSecret != "" {
+		t.Fatalf("AgentRegistrationSecret = %q, want empty", cfg.AgentRegistrationSecret)
+	}
+}
+
+func TestAgentRegistrationSecretMustBeStrongWhenSet(t *testing.T) {
+	setRequiredConfig(t)
+	t.Setenv("AGENT_REGISTRATION_SECRET", "too-short")
+	if _, err := Load(); err == nil {
+		t.Fatal("Load() accepted a short bootstrap registration secret")
+	}
+}
