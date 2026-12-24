@@ -168,7 +168,7 @@ function statusLabel(status: string) {
 export default function App() {
   const [projects, setProjects] = useState<Project[]>([])
   const [deployments, setDeployments] = useState<Deployment[]>([])
-  const [active, setActive] = useState('Overview')
+  const [active, setActive] = useState(() => typeof window !== 'undefined' && window.location.hash === '#developer-center' ? 'Developer Center' : 'Overview')
 
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -690,6 +690,8 @@ export default function App() {
             className={`nav-item ${active === item.name ? 'selected' : ''}`}
             onClick={() => {
               setActive(item.name)
+              if (item.name === 'Developer Center') window.location.hash = 'developer-center'
+              else if (window.location.hash) window.history.replaceState(null, '', window.location.pathname + window.location.search)
               setSearch('')
             }}
           >
