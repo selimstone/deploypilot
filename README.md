@@ -139,7 +139,7 @@ npm run dev
 npm run build
 ```
 
-Open the local Vite URL shown in the terminal (port `5173` by default). Enter the Control Plane `ADMIN_API_KEY` and `AGENT_REGISTRATION_SECRET` in Dashboard Settings. The dashboard stores these credentials in the current browser session only. The registration secret may be left blank during the initial connection and generated later from **Developer Center**.
+Open the local Vite URL shown in the terminal (port `5173` by default). Enter the Control Plane `ADMIN_API_KEY` in Dashboard Settings. The registration secret is optional during initial connection. The dashboard stores these credentials in the current browser session only. The registration secret may be left blank during the initial connection and generated later from **Developer Center**.
 
 
 ## Developer Center — workspace credentials
@@ -246,6 +246,17 @@ All workspace administration endpoints, including Agent listing, rename and revo
 | GET | `/api/v1/agents/me` | Agent identity and heartbeat |
 
 The optional GitHub App routes are available under `/api/v1/github`.
+
+Credential management routes (all require the Admin Key):
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/api/v1/credentials` | Credential configuration status (never returns secret values) |
+| POST | `/api/v1/credentials/admin-key/rotate` | Generate and activate a new Admin Key |
+| POST | `/api/v1/credentials/agent-registration-secret/rotate` | Generate and activate a new Agent Registration Secret |
+| DELETE | `/api/v1/credentials/agent-registration-secret` | Revoke new Agent enrollment until a replacement is generated |
+
+Credential mutation endpoints are database-rate-limited. New values are returned once and are never retrievable later.
 
 ## Verification
 
