@@ -69,7 +69,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Create source overlay archive
         run: |
-          zip -r "$RUNNER_TEMP/deploypilot-v0.3.0.zip" . \
+          zip -r "$RUNNER_TEMP/deploypilot-v0.4.0.zip" . \
             -x ".git/*" \
             -x "*/node_modules/*" \
             -x "*/dist/*" \
@@ -77,7 +77,7 @@ jobs:
             -x "*/.env"
       - uses: actions/upload-artifact@v4
         with:
-          name: deploypilot-v0.3.0-source
-          path: ${{ runner.temp }}/deploypilot-v0.3.0.zip
+          name: deploypilot-v0.4.0-source
+          path: ${{ runner.temp }}/deploypilot-v0.4.0.zip
           if-no-files-found: error
           retention-days: 14
