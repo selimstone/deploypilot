@@ -46,14 +46,18 @@ func TestAgentRegistrationTaskLifecycle(t *testing.T) {
 		return response
 	}
 
-	missingRegistrationSecret := call(http.MethodPost, "/api/v1/agents/register", `{"name":"must-not-register"}`, "", "")
+	unauthorizedEnrollment := call(http.MethodPost, "/api/v1/agents/register", `{"name":"must-not-register"}`, "", registrationSecret)
+	if unauthorizedEnrollment.Code != http.StatusUnauthorized {
+		t.Fatalf("registration without Admin Key was allowed: %d", unauthorizedEnrollment.Code)
+	}
+	missingRegistrationSecret := call(http.MethodPost, "/api/v1/agents/register", `{"name":"must-not-register"}`, adminKey, "")
 	if missingRegistrationSecret.Code != http.StatusUnauthorized {
 		t.Fatalf("registration without Registration Secret was allowed: %d", missingRegistrationSecret.Code)
 	}
 
-	register := call(http.MethodPost, "/api/v1/agents/register", `{"name":"ci-lifecycle-agent"}`, "", registrationSecret)
+	register := call(http.MethodPost, "/api/v1/agents/register", `{"name":"ci-lifecycle-agent"}`, adminKey, registrationSecret)
 	if register.Code != http.StatusCreated {
-		t.Fatalf("registration with Registration Secret and without Admin Key status=%d body=%s", register.Code, register.Body.String())
+		t.Fatalf("registration with both credentials status=%d body=%s", register.Code, register.Body.String())
 	}
 	var agent struct {
 		ID    string `json:"id"`
