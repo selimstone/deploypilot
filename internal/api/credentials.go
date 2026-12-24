@@ -71,15 +71,11 @@ func credentialStatus(r *http.Request, db *pgxpool.Pool, kind string) (bool, str
 	return true, "environment"
 }
 
-func (c credentialRoutes) rotate(w http.ResponseWriter, r *http.Request, kind string) {
-	if !allowCredentialMutation(r, kind) {
-		writeAgentErr(w, http.StatusTooManyRequests, "rate_limited", "Please wait before rotating this credential again")
-		return
-	}
+
+func generateWorkspaceCredential(kind string) (string, string, error) {
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {
-		writeAgentErr(w, http.StatusInternalServerError, "internal_error", "Could not generate credential")
-		return
+		return "", "", err
 	}
 	prefix := "dp_admin_"
 	if kind == credentialAgentRegistration {
@@ -87,7 +83,19 @@ func (c credentialRoutes) rotate(w http.ResponseWriter, r *http.Request, kind st
 	}
 	value := prefix + base64.RawURLEncoding.EncodeToString(raw)
 	sum := sha256.Sum256([]byte(value))
-	hash := hex.EncodeToString(sum[:])
+	return value, hex.EncodeToString(sum[:]), nil
+}
+
+func (c credentialRoutes) rotate(w http.ResponseWriter, r *http.Request, kind string) {
+	if !allowCredentialMutation(r, kind) {
+		writeAgentErr(w, http.StatusTooManyRequests, "rate_limited", "Please wait before rotating this credential again")
+		return
+	}
+	value, hash, err := generateWorkspaceCredential(kind)
+	if err != nil {
+		writeAgentErr(w, http.StatusInternalServerError, "internal_error", "Could not generate credential")
+		return
+	}
 	_, err := c.db.Exec(r.Context(), `
 		INSERT INTO workspace_credentials(credential_type, secret_hash, revoked_at, created_at, updated_at)
 		VALUES($1, $2, NULL, NOW(), NOW())
