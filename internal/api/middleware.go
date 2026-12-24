@@ -20,7 +20,7 @@ func WithDatabaseAdminAuth(db *pgxpool.Pool, bootstrapSecret string, next http.H
 
 func withAdminAuth(db *pgxpool.Pool, bootstrapSecret string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/healthz" || r.URL.Path == "/readyz" || isAgentRuntimePath(r.URL.Path) {
+		if r.URL.Path == "/healthz" || r.URL.Path == "/readyz" || isAgentAdminAuthExemptPath(r.URL.Path) {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -42,8 +42,10 @@ func withAdminAuth(db *pgxpool.Pool, bootstrapSecret string, next http.Handler) 
 	})
 }
 
-func isAgentRuntimePath(path string) bool {
-	if path == "/api/v1/agents/me" || path == "/api/v1/agents/tasks/claim" {
+func isAgentAdminAuthExemptPath(path string) bool {
+	// Agent registration is authenticated by its dedicated X-Registration-Secret,
+	// so it must not be blocked by the workspace Admin Key middleware.
+	if path == "/api/v1/agents/register" || path == "/api/v1/agents/me" || path == "/api/v1/agents/tasks/claim" {
 		return true
 	}
 	const prefix = "/api/v1/agents/tasks/"
