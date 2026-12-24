@@ -81,8 +81,8 @@ func WithAgentRoutes(db *pgxpool.Pool, secret string, next http.Handler) http.Ha
 	})
 }
 
-func (a agentRoutes) admin(w http.ResponseWriter, r *http.Request) bool {
-	if !secureSecretEqual(r.Header.Get("X-Registration-Secret"), a.secret) {
+func (a agentRoutes) registration(w http.ResponseWriter, r *http.Request) bool {
+	if !credentialMatches(r.Context(), a.db, credentialAgentRegistration, r.Header.Get("X-Registration-Secret"), a.secret) {
 		writeAgentErr(w, http.StatusUnauthorized, "unauthorized", "Invalid registration secret")
 		return false
 	}
@@ -90,7 +90,7 @@ func (a agentRoutes) admin(w http.ResponseWriter, r *http.Request) bool {
 }
 
 func (a agentRoutes) register(w http.ResponseWriter, r *http.Request) {
-	if !a.admin(w, r) {
+	if !a.registration(w, r) {
 		return
 	}
 	var in struct {
