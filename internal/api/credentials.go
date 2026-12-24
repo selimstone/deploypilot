@@ -23,10 +23,12 @@ const (
 
 type credentialRoutes struct {
 	db *pgxpool.Pool
+	adminBootstrap string
+	registrationBootstrap string
 }
 
-func WithCredentialRoutes(db *pgxpool.Pool, next http.Handler) http.Handler {
-	routes := credentialRoutes{db: db}
+func WithCredentialRoutes(db *pgxpool.Pool, adminBootstrap, registrationBootstrap string, next http.Handler) http.Handler {
+	routes := credentialRoutes{db: db, adminBootstrap: adminBootstrap, registrationBootstrap: registrationBootstrap}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.URL.Path == "/api/v1/credentials" && r.Method == http.MethodGet:
@@ -44,15 +46,15 @@ func WithCredentialRoutes(db *pgxpool.Pool, next http.Handler) http.Handler {
 }
 
 func (c credentialRoutes) status(w http.ResponseWriter, r *http.Request) {
-	admin, adminSource := credentialStatus(r, c.db, credentialAdminKey)
-	registration, registrationSource := credentialStatus(r, c.db, credentialAgentRegistration)
+	admin, adminSource := credentialStatus(r, c.db, credentialAdminKey, c.adminBootstrap)
+	registration, registrationSource := credentialStatus(r, c.db, credentialAgentRegistration, c.registrationBootstrap)
 	writeAgentJSON(w, http.StatusOK, map[string]any{
 		"admin_key": map[string]any{"configured": admin, "source": adminSource, "rotatable": true},
 		"agent_registration_secret": map[string]any{"configured": registration, "source": registrationSource, "rotatable": true},
 	})
 }
 
-func credentialStatus(r *http.Request, db *pgxpool.Pool, kind string) (bool, string) {
+func credentialStatus(r *http.Request, db *pgxpool.Pool, kind, bootstrap string) (bool, string) {
 	var revoked pgtype.Timestamptz
 	err := db.QueryRow(r.Context(), "SELECT revoked_at FROM workspace_credentials WHERE credential_type=$1", kind).Scan(&revoked)
 	if err == nil {
@@ -60,6 +62,9 @@ func credentialStatus(r *http.Request, db *pgxpool.Pool, kind string) (bool, str
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return false, "unavailable"
+	}
+	if strings.TrimSpace(bootstrap) == "" {
+		return false, "not_configured"
 	}
 	return true, "environment"
 }
