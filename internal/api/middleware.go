@@ -10,13 +10,26 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func WithAdminAuth(db *pgxpool.Pool, bootstrapSecret string, next http.Handler) http.Handler {
+func WithAdminAuth(bootstrapSecret string, next http.Handler) http.Handler {
+	return withAdminAuth(nil, bootstrapSecret, next)
+}
+
+func WithDatabaseAdminAuth(db *pgxpool.Pool, bootstrapSecret string, next http.Handler) http.Handler {
+	return withAdminAuth(db, bootstrapSecret, next)
+}
+
+func withAdminAuth(db *pgxpool.Pool, bootstrapSecret string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/healthz" || r.URL.Path == "/readyz" || isAgentRuntimePath(r.URL.Path) {
 			next.ServeHTTP(w, r)
 			return
 		}
-		if !credentialMatches(r.Context(), db, credentialAdminKey, readBearerToken(r), bootstrapSecret) {
+		provided := readBearerToken(r)
+		valid := secureSecretEqual(provided, bootstrapSecret)
+		if db != nil {
+			valid = credentialMatches(r.Context(), db, credentialAdminKey, provided, bootstrapSecret)
+		}
+		if !valid {
 			if strings.TrimSpace(bootstrapSecret) == "" {
 				writeError(w, http.StatusServiceUnavailable, "admin_auth_disabled", "Admin API authentication is not configured")
 				return
