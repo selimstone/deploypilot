@@ -51,12 +51,13 @@ func New() (*Runtime, error) {
 	}
 
 	h := api.New(db)
+	h = api.WithCredentialRoutes(db, h)
 	h = api.WithAgentRoutes(db, cfg.AgentRegistrationSecret, h)
 	h = api.WithAgentTaskRoutes(db, cfg.AgentRegistrationSecret, h)
 	h = api.WithAgentGitHubCredentialRoutes(db, githubApp, h)
 	h = api.WithGitHubAppRoutes(db, githubApp, cfg.GitHubAppSlug, h)
 	h = api.WithDeploymentRoutes(db, h)
-	h = api.WithAdminAuth(cfg.AdminAPIKey, h)
+	h = api.WithAdminAuth(db, cfg.AdminAPIKey, h)
 	h = api.WithCORS(cfg.AllowedOrigins, h)
 
 	return &Runtime{Handler: h, Port: cfg.Port, db: db}, nil
