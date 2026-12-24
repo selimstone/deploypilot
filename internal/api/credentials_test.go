@@ -40,6 +40,7 @@ func TestIsAgentRuntimePath(t *testing.T) {
 		"/api/v1/agents/tasks/123e4567-e89b-12d3-a456-426614174000/heartbeat",
 		"/api/v1/agents/tasks/123e4567-e89b-12d3-a456-426614174000/result",
 		"/api/v1/agents/tasks/123e4567-e89b-12d3-a456-426614174000/events",
+		"/api/v1/agents/tasks/123e4567-e89b-12d3-a456-426614174000/github-token",
 	}
 	for _, path := range allowed {
 		if !isAgentRuntimePath(path) {
