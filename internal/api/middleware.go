@@ -20,7 +20,7 @@ func WithDatabaseAdminAuth(db *pgxpool.Pool, bootstrapSecret string, next http.H
 
 func withAdminAuth(db *pgxpool.Pool, bootstrapSecret string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/healthz" || r.URL.Path == "/readyz" || isAgentRuntimePath(r.URL.Path) {
+		if r.URL.Path == "/healthz" || r.URL.Path == "/readyz" || isAgentAdminAuthExemptPath(r.URL.Path) {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -42,7 +42,9 @@ func withAdminAuth(db *pgxpool.Pool, bootstrapSecret string, next http.Handler) 
 	})
 }
 
-func isAgentRuntimePath(path string) bool {
+func isAgentAdminAuthExemptPath(path string) bool {
+	// Agent identity and task runtime routes use each Agent's individual token.
+	// Registration and workspace/Agent management still require the Admin Key.
 	if path == "/api/v1/agents/me" || path == "/api/v1/agents/tasks/claim" {
 		return true
 	}
@@ -55,7 +57,7 @@ func isAgentRuntimePath(path string) bool {
 		return false
 	}
 	switch parts[1] {
-	case "start", "heartbeat", "result", "events":
+	case "start", "heartbeat", "result", "events", "github-token":
 		return true
 	default:
 		return false
