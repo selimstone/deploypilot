@@ -1257,18 +1257,18 @@ export default function App() {
                 <div>
                   <strong>Build, ship, and stay in control.</strong>
                   <p>
-                    DeployPilot v0.2 brings projects, connected agents, Docker-based
+                    DeployPilot v0.3 brings projects, connected agents, Docker-based
                     builds, deployment health checks, operational logs and rollback
                     into one self-hosted control plane.
                   </p>
                 </div>
-                <span className="tag">V0.2 · SELF-HOSTED</span>
+                <span className="tag">V0.3 · SELF-HOSTED</span>
               </section>
             </>
           )}
 
           <footer>
-            DEPLOYPILOT <span>·</span> SELF-HOSTED DEPLOYMENT PLATFORM <span>·</span> V0.2.0
+            DEPLOYPILOT <span>·</span> SELF-HOSTED DEPLOYMENT PLATFORM <span>·</span> V0.3.0
           </footer>
         </div>
       </main>
