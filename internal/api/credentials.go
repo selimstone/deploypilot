@@ -159,5 +159,3 @@ func credentialMatches(ctx context.Context, db *pgxpool.Pool, kind, provided, bo
 	}
 	return secureSecretEqual(provided, bootstrap)
 }
-
-func rContext() context.Context { return context.Background() }
