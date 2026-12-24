@@ -25,7 +25,7 @@ func TestAgentRegistrationTaskLifecycle(t *testing.T) {
 
  const registrationSecret = "test-registration-secret-that-is-long-enough"
  const adminKey = "test-admin-key-that-is-long-enough-for-ci"
- handler := WithDatabaseAdminAuth(db, adminKey, WithAgentTaskRoutes(db, registrationSecret, WithAgentRoutes(db, registrationSecret, http.NotFoundHandler())))
+ handler := WithDatabaseAdminAuth(db, adminKey, WithAgentTaskRoutes(db, WithAgentRoutes(db, registrationSecret, http.NotFoundHandler())))
  call := func(method, path, body, bearer, registration string) *httptest.ResponseRecorder {
   req := httptest.NewRequest(method, path, strings.NewReader(body))
   if bearer != "" { req.Header.Set("Authorization", "Bearer "+bearer) }
