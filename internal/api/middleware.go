@@ -55,7 +55,7 @@ func isAgentRuntimePath(path string) bool {
 		return false
 	}
 	switch parts[1] {
-	case "start", "heartbeat", "result", "events":
+	case "start", "heartbeat", "result", "events", "github-token":
 		return true
 	default:
 		return false
