@@ -1,7 +1,8 @@
 package api
 
 import (
-	"context"\n\t"crypto/rand"
+	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
