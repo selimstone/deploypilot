@@ -108,12 +108,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     ? window.sessionStorage.getItem('deploypilot.adminKey') || ''
     : ''
   const registrationSecret = typeof window !== 'undefined'
-    ? window.sessionStorage.getItem('deploypilot.registrationSecret') || adminKey
-    : adminKey
-  const needsRegistrationSecret =
-    path === '/api/v1/agents' ||
-    path === '/api/v1/agents/register' ||
-    /^\/api\/v1\/agents\/[0-9a-f-]{36}$/i.test(path)
+    ? window.sessionStorage.getItem('deploypilot.registrationSecret') || ''
+    : ''
+  const needsRegistrationSecret = path === '/api/v1/agents/register'
   const response = await fetch(`${API}${path}`, {
     ...init,
     headers: {
