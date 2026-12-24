@@ -876,7 +876,7 @@ export default function App() {
                 <div className="panel-head">
                   <div>
                     <h2>API security</h2>
-                    <p>Credentials are kept in this browser session and are not bundled into the dashboard build.</p>
+                    <p>The Admin Key is required to connect. The Agent Registration Secret can be generated later in Developer Center. Both remain in this browser session only.</p>
                   </div>
                   <ShieldCheck size={17} className="muted-icon" />
                 </div>
@@ -887,7 +887,8 @@ export default function App() {
                   </label>
                   <label className="settings-row" style={{ alignItems: 'stretch', flexDirection: 'column' }}>
                     <strong>Agent registration secret</strong>
-                    <input type="password" autoComplete="off" value={registrationSecretDraft} onChange={e => setRegistrationSecretDraft(e.target.value)} placeholder="Paste a different AGENT_REGISTRATION_SECRET" />
+                    <input type="password" autoComplete="off" value={registrationSecretDraft} onChange={e => setRegistrationSecretDraft(e.target.value)} placeholder="Optional — generate it in Developer Center" />
+                    <span>Connect with the Admin Key first. You can create or rotate this secret in Developer Center.</span>
                   </label>
                 </div>
                 <div className="settings-footer">
