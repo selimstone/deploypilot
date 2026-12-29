@@ -293,3 +293,9 @@ Issues and focused pull requests are welcome. Before opening a pull request, run
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+---
+
+## Support
+
+If you find this project useful, consider [supporting my open-source work on GitHub Sponsors](https://github.com/sponsors/selimstone). Your support helps me maintain existing projects, fix bugs, and develop new tools. 💙
