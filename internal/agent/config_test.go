@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -30,8 +31,10 @@ func TestLoadConfigCreatesWorkDir(t *testing.T) {
 	if !info.IsDir() {
 		t.Fatalf("work path is not a directory: %s", workDir)
 	}
-	if got := info.Mode().Perm(); got != 0o700 {
-		t.Fatalf("work directory permissions = %04o, want 0700", got)
+	if runtime.GOOS != "windows" {
+		if got := info.Mode().Perm(); got != 0o700 {
+			t.Fatalf("work directory permissions = %04o, want 0700", got)
+		}
 	}
 }
 
