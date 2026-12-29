@@ -12,6 +12,13 @@ DeployPilot connects a web dashboard and Go-based Control Plane to one or more l
 
 > DeployPilot is an actively developed, single-workspace project. The hosted dashboard and Control Plane are available for demonstration; deployment Agents run on machines you control.
 
+
+<p align="center">
+  <a href="https://github.com/sponsors/selimstone">
+    <img src="https://img.shields.io/badge/Sponsor-Selim%20on%20GitHub-ea4aaa?style=for-the-badge&logo=githubsponsors&logoColor=white" alt="Sponsor on GitHub" />
+  </a>
+</p>
+
 ## Highlights
 
 - **Agent-driven deployments** — outbound polling, task leases, heartbeats and retry handling.
@@ -293,9 +300,3 @@ Issues and focused pull requests are welcome. Before opening a pull request, run
 ## License
 
 MIT. See [LICENSE](LICENSE).
-
----
-
-## Support
-
-If you find this project useful, consider [supporting my open-source work on GitHub Sponsors](https://github.com/sponsors/selimstone). Your support helps me maintain existing projects, fix bugs, and develop new tools. 💙
