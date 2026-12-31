@@ -1,5 +1,7 @@
 # DeployPilot
 
+**Read this in: [English](README.md) · [Türkçe](README.tr.md) · [Deutsch](README.de.md)**
+
 **A self-hosted deployment control plane for building and running applications with Docker.**
 
 DeployPilot connects a web dashboard and Go-based Control Plane to one or more lightweight Go Agents. The Control Plane queues deployment tasks; an Agent checks out the requested GitHub commit, builds a Docker image, replaces the running container, performs an HTTP health check and reports the result.
@@ -11,7 +13,6 @@ DeployPilot connects a web dashboard and Go-based Control Plane to one or more l
 </p>
 
 > DeployPilot is an actively developed, single-workspace project. The hosted dashboard and Control Plane are available for demonstration; deployment Agents run on machines you control.
-
 
 <p align="center">
   <a href="https://github.com/sponsors/selimstone">
@@ -146,7 +147,6 @@ npm run build
 ```
 
 Open the local Vite URL shown in the terminal (port `5173` by default). Enter the Control Plane `ADMIN_API_KEY` in Dashboard Settings. The registration secret is optional during initial connection. The dashboard stores these credentials in the current browser session only. The registration secret may be left blank during the initial connection and generated later from **Developer Center**.
-
 
 ## Developer Center — workspace credentials
 
