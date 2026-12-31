@@ -31,30 +31,24 @@ DeployPilot connects a web dashboard and Go-based Control Plane to one or more l
 - **Rollback** — queue restoration of a previous healthy deployment.
 - **Self-hosted Agent** — run on a Linux host or Windows 11 with WSL2 and Docker Desktop.
 
-## Architecture
+## Architecture and data flow
 
-```text
-React + TypeScript Dashboard
-          | HTTPS / admin API key
-          v
-Go Control Plane -------- PostgreSQL
-          |                     |
-          | GitHub App API      | projects, agents, tasks,
-          |                     | deployments and logs
-          v                     |
-GitHub repositories             |
-          ^                     |
-          | outbound HTTPS      |
-Go Agent <----------------------+
-          |
-          +-- Git checkout at requested commit
-          +-- Docker image build
-          +-- Container replacement
-          +-- HTTP health check
-          +-- Deployment result and logs
+```mermaid
+flowchart LR
+    Dashboard[React + TypeScript Dashboard] -->|HTTPS / admin API key| CP[Go Control Plane]
+    CP <--> DB[(PostgreSQL<br/>projects, agents, tasks, deployments, logs)]
+    CP -->|GitHub App API| GitHub[GitHub repositories]
+    Agent[Go Agent] -->|Outbound HTTPS polling, heartbeat, task result| CP
+    Agent -->|Checkout requested commit| GitHub
+    Agent --> Build[Build Docker image]
+    Build --> Replace[Replace running container]
+    Replace --> Health[HTTP health check]
+    Health -->|Deployment status and logs| Agent
+    Agent -->|Result and logs| CP
+    Dashboard <-->|Projects, deployments, logs| CP
 ```
 
-Agents initiate outbound connections to the Control Plane; they do not expose an inbound Agent API listener.
+Agents initiate outbound connections to the Control Plane; they do not expose an inbound Agent API listener. Docker access is effectively root access on the Agent host, so run Agents only on machines you control.
 
 ## Technology
 
